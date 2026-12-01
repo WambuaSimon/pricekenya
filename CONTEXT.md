@@ -109,6 +109,69 @@ Two things this move does NOT do, both deliberate:
     `scrapers/config/wc_merchants.py`, which explain the same escalations
     and fixes inline and remain public.
 
+## 8ap. Scheduled triage — same eight merchants, jojabo's blip didn't hold, backlog now twenty PRs (2026-12-01)
+
+No `DATABASE_URL` in this environment, so signal came entirely from the
+`scrape.yml` matrix on GitHub Actions (`gh run view --json jobs` for
+per-leg status, `gh api .../actions/jobs/<id>/logs` for log content).
+Also tried `dig`/direct `curl` against the merchant domains this task's own
+brief recommends for DNS/network verification — both are unavailable in
+this environment (no `dig` binary; direct HTTPS to merchant domains is
+refused by the egress proxy with `403`, since only an allow-listed set of
+hosts is reachable). All diagnosis below is CI-log-only, same constraint
+prior passes already operated under.
+
+Covered the last 4 completed scheduled runs (`46557528064` → `46237807958`,
+2026-11-29 07:23 → 2026-12-01 01:58 UTC).
+
+**Every persistently-red leg this pass already has an open, clean,
+mergeable PR against it, re-confirmed byte-for-byte against this pass's own
+log pulls:**
+
+| Leg | Signature this pass | Covered by |
+|---|---|---|
+| `all-quickmart` | Raw uncaught `curl_cffi.requests.exceptions.HTTPError: HTTP Error 403` on the session-bootstrap GET (`/4301`), 4/4 runs | #115 (cffi → playwright-stealth) |
+| `all-xiaomi` | `ScraperYieldTooLow`, zero diagnostic output before it, 4/4 runs | #129 (diagnostics-only; root cause still open by design) |
+| `all-mybigorder` | `RetryError[HTTPStatusError]` on every one of 10 categories, plain httpx, 4/4 runs | #123 (`PoliteClient` → `CffiPoliteClient`) |
+| `wc-jojabo-ke` | `RetryError[HTTPError]` on `curl_cffi`, every leaf, 4/4 runs | #108 (cffi → playwright-stealth) + #111 (RetryError-unwrap diagnostic) |
+| `wc-pixels-ke` | Real HTTP 200, body is the host-level `<title>Website Suspended</title>` placeholder, every leaf, 4/4 runs | #121 (deprecate — hosting account suspended) |
+| `wc-armco-ke` | Real HTTP 200, non-WooCommerce JS-build-tooling shell (300-char head still inconclusive — no challenge marker, no SPA marker visible within the truncation), every leaf, 4/4 runs | #112 (diagnostic snippet widening only; no fix exists to open) |
+| `wc-nextbuy-ke` | `RetryError[HTTPStatusError]` on the default `polite` client, `phones` leg, 4/4 runs | #122 (cffi) |
+| `naivas-ke` (matrix leg green) | `health`'s own table: `naivas-ke active 214 202 2026-11-16 07:11 UTC 355.9h STALE` — up from 110.2h when #127 was opened (2026-11-21) and 255.5h/208.3h in §8an/§8ao's checks. Matrix leg has been `success` every run this whole span; the staleness climb while the leg stays green is itself the confirmation of #127's diagnosis (per-category `_consume(..., check_yield=False)` means a total silent failure never trips `ScraperYieldTooLow`). | #127 (diagnostics-only, unmerged) |
+
+No new PR opened for any of the above — each is an (N+1)th corroboration of
+a diagnosis that has already survived multiple independent re-verification
+passes, signature unchanged.
+
+**Resolved wrinkle: `wc-jojabo-ke`'s §8ao green run did not hold.** §8ao
+(2026-11-27) flagged one green run after weeks of red on #108's target
+signature and declined to act on a single data point. This pass's window
+starts two days after that and jojabo is back to `RetryError[HTTPError]`
+on `cffi`, 4/4 runs — the same signature #108 already fixes. Read as
+confirmation the green run was a blip, not a recovery; #108 should not be
+held back any further on that basis. (`wc-nairobilaptops-ke`'s single-run
+blip from §8ao, by contrast, has not recurred in this window — consistent
+with it having been noise, per the standing megatech-ke lesson.)
+
+**The backlog, again.** `gh api repos/WambuaSimon/pricekenya/pulls?state=open`
+returns **twenty** open PRs (#107–#131), spanning 2026-10-31 through
+2026-11-27. Nothing has merged since #105 on 2026-10-29 — **33 days, ~66
+scheduled scrape runs** — with every fix sitting ready and unapplied the
+entire time. Not repeating the full ordered merge checklist again (see
+§8an/#130, reconfirmed unchanged by every pass since); the only change
+this pass makes to it is removing `wc-jojabo-ke`/#108 from the
+"re-verify before merging" bucket §8ao placed it in, since this pass is
+that re-verification and it confirms the fix is still needed.
+
+`python3.13 -m pytest -q` — all tests pass, no code changed. `python3.13
+-m ruff check scrapers/ tests/` — clean. Docs-only change.
+
+**Cross-check against the deprecation list.** No already-deprecated
+merchant (7 Shopify, techonline-ke, zuka-ke, finetech-ke, overtech-ke,
+nairobitvshop-ke, tclke-ke, smartdevices-ke, eamobitech-ke, audiocom-ke,
+hisense-kenya-ke, sollatek-ke's stray row) produced any signal in this
+window.
+
 ## 9. Roadmap
 
 ### v0.5 — make it production-credible
