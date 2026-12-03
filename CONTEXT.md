@@ -109,6 +109,76 @@ Two things this move does NOT do, both deliberate:
     `scrapers/config/wc_merchants.py`, which explain the same escalations
     and fixes inline and remain public.
 
+## 8aq. Scheduled triage — same eight legs, nothing new, backlog now 21 PRs / 35 days unmerged (2026-12-03)
+
+No `DATABASE_URL` in this environment (no DB access), and no `dig`/direct
+HTTPS to merchant domains either (egress proxy refuses non-allow-listed
+hosts) — signal is CI-log-only via `gh run list --workflow=scrape.yml` and
+`gh api .../actions/jobs/<id>/logs`, same constraint every prior pass in
+this chain has operated under.
+
+Covered the last 4 completed scheduled runs (`46306752557` → `46864955866`,
+2026-11-29 20:29 → 2026-12-02 10:48 UTC).
+
+**Every persistently-red leg this pass already has an open, clean,
+mergeable PR against it, re-confirmed byte-for-byte against this pass's
+own fresh log pulls — nothing re-filed:**
+
+| Leg | Signature this pass (4/4 runs) | Covered by |
+|---|---|---|
+| `all-quickmart` | Uncaught `curl_cffi.requests.exceptions.HTTPError: HTTP Error 403` on the session-bootstrap GET | #115 (cffi → playwright-stealth) |
+| `all-xiaomi` | `ScraperYieldTooLow`, no diagnostic print before it | #129 (diagnostics-only; root cause still open) |
+| `all-mybigorder` | `RetryError[HTTPStatusError]` on plain httpx, every category | #123 (→ cffi) |
+| `wc-jojabo-ke` | `RetryError[HTTPError]` on `curl_cffi`, every leaf | #108 (cffi → playwright-stealth) + #111 (diagnostic) |
+| `wc-pixels-ke` | Real HTTP 200, body is the host-level `<title>Website Suspended</title>` placeholder, every leaf | #121 (deprecate — hosting suspended) |
+| `wc-armco-ke` | Real HTTP 200, same non-WooCommerce JS-build-tooling shell documented since §8u (2026-09-29) | #112 (diagnostic widening only; no fixable signature exists) |
+| `wc-nextbuy-ke` | `RetryError[HTTPStatusError]` on the default `polite` client, `phones` leg | #122 (→ cffi) |
+| `naivas-ke` (matrix leg green) | `health`'s table, run `46864955866`: `naivas-ke active 214 202 2026-11-16 07:11 UTC 388.8h STALE` — up from 355.9h at §8ap (2026-12-01). Leg stays `success` every run; staleness keeps climbing, which is itself the ongoing confirmation of #127's diagnosis. | #127 (diagnostics-only, unmerged) |
+
+**The backlog is the only thing that changed, and it got worse.**
+`gh api repos/WambuaSimon/pricekenya/pulls?state=open` returns **21** open
+PRs (#107–#132), every one `mergeable_state: clean` — there is no technical
+blocker, no conflict, nothing to resolve; they are simply unreviewed.
+Nothing has merged since #105 on 2026-10-29 — **35 days, ~70 scheduled
+scrape runs**. The `health` job's own readout from this pass's newest run
+(`46864955866`, job `143445330736`) puts a number on the cost of that:
+
+```
+BROKEN: 8 active merchant(s) stale > 30h
+  armco-ke      1528.4h STALE (29 listings)
+  nextbuy-ke    1397.3h STALE (78 listings)
+  mybigorder-ke  725.0h STALE (237 listings)
+  quickmart-ke   639.3h STALE (553 listings)
+  pixels-ke      436.8h STALE (50 listings)
+  naivas-ke      388.8h STALE (214 listings)
+  xiaomi-ke      292.1h STALE (110 listings)
+  jojabo-ke      122.7h STALE (68 listings)
+Total: 55 merchants | 8 BROKEN | 25 stale overall | 7 parked | 13 deprecated | 1 never scraped
+```
+
+armco-ke and nextbuy-ke are each past 1,400–1,500 hours (58–64 days) stale
+despite ready, clean fixes/escalations sitting in #122 and (for armco) the
+honest absence of a fixable signature at all. This isn't a diagnosis gap
+any more — it's a review/merge gap. Repeating the recommendation every
+pass since §8ah (#116) has made: an operator should work through the
+#107–#132 backlog (docs-only PRs can merge trivially; the merchant-fix
+PRs are each a one- or two-line `client_type` change) before the next
+triage pass, or this section will keep re-confirming the same evidence
+indefinitely without anything actually recovering.
+
+No new PR opened for any merchant this pass — every red leg is already
+covered by an accurate, unmerged PR, and this task's own brief is explicit
+that corroboration is not a reason to re-file.
+
+`python3.13 -m pytest -q` — all tests pass, no code changed. `python3.13
+-m ruff check scrapers/ tests/` — clean. Docs-only change.
+
+**Cross-check against the deprecation list.** No already-deprecated
+merchant (7 Shopify, techonline-ke, zuka-ke, finetech-ke, overtech-ke,
+nairobitvshop-ke, tclke-ke, smartdevices-ke, eamobitech-ke, audiocom-ke,
+hisense-kenya-ke, sollatek-ke's stray row) produced any signal in this
+window.
+
 ## 9. Roadmap
 
 ### v0.5 — make it production-credible
