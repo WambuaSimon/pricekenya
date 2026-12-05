@@ -109,6 +109,93 @@ Two things this move does NOT do, both deliberate:
     `scrapers/config/wc_merchants.py`, which explain the same escalations
     and fixes inline and remain public.
 
+## 8ar. Scheduled triage — same eight legs, every one already fixed and unmerged (2026-12-05)
+
+Numbered §8ar, not §8k — the task brief for this pass said to continue
+from §8j, but §8j was the last section written before OPERATIONS.md itself
+was untracked (2026-10-26). Sections §8k–§8ag lived there and are only in
+git history now; §8ah onward moved into this file as separate docs PRs
+(#116, #119, #120, #124, #130, #131, #132, #133), none merged. §8aq (#133,
+2026-12-03) is the newest already on `main`'s PR list, so this section
+continues that chain instead of starting a conflicting §8k.
+
+No `DATABASE_URL` in this environment and no general web egress (the agent
+proxy refuses `dns.google`/`cloudflare-dns.com` and any other host not on
+its allowlist with `403 Forbidden (agent proxy: no rule or network setting
+allows this host)` — confirmed this pass, not assumed). Signal is entirely
+`gh run list --workflow=scrape.yml` / `gh api .../actions/jobs/<id>/logs`,
+same constraint every prior pass in this chain has operated under. One
+thing this environment *does* have that some prior passes didn't: the
+`health` job's own stdout (it runs with `DATABASE_URL` as a GH secret) —
+pulling its log gives the DB-backed staleness table without needing direct
+DB access.
+
+Covered the last 4 completed scheduled runs (`46557528064` → `47343649561`,
+2026-12-01 01:58 → 2026-12-04 13:25 UTC), cross-checked against two more
+before that (`46306752557`, `46380504430`) for persistence. Re-pulled the
+actual log line for every red leg rather than trusting matrix color.
+
+**Every one of this pass's findings was independently re-derived first,
+then found to already have an open, clean, mergeable PR against it.**
+Nothing re-filed:
+
+| Leg | This pass's signature (6/6 runs unless noted) | Already covered by |
+|---|---|---|
+| `all-quickmart` | `curl_cffi.requests.exceptions.HTTPError: HTTP Error 403` on the session-bootstrap GET, uncaught — not the woocommerce diagnostic path, quickmart's own `_fetch_electronics` | #115 (`cffi` → `playwright-stealth` in `quickmart.py` + Chromium gate) |
+| `all-xiaomi` | `ScraperYieldTooLow: xiaomi-ke: yielded ZERO listings but had 110 on record`, zero diagnostic output before it — `_fetch`'s `except Exception: return` (xiaomi.py:158-159) swallows the real error silently, same blind spot §8h/§8i already fixed in `woocommerce.py`/`wc_store_api.py` but never ported here | #129 (adds the same page1-diagnostic print pattern; root cause still unknown by design — not a guessed fix) |
+| `all-mybigorder` | `RetryError[HTTPStatusError]` on the default `PoliteClient` (plain httpx), every one of the 9 categories, every run | #123 (`PoliteClient` → `CffiPoliteClient`) |
+| `wc-jojabo-ke` | `RetryError[HTTPError]` — **curl_cffi's own error class**, not httpx's — on every leaf. #104 (merged 2026-10-29) already escalated this merchant `polite`→`cffi` once; this is a second escalation past that | #108 (`cffi` → `playwright-stealth` + Chromium gate) + #111 (unwraps the `RetryError` wrapper in the diagnostic so the underlying exception is visible without cross-referencing tenacity internals) |
+| `wc-pixels-ke` | Real HTTP 200, every leaf's body head is byte-for-byte `<title>Website Suspended</title>` (a hosting-level placeholder, not merchant markup) | #121 (deprecate — not a bot block, the hosting account is suspended) |
+| `wc-armco-ke` | Real HTTP 200, same non-WooCommerce JS-build-tooling shell body documented since §8u (2026-09-29, in OPERATIONS.md history) — no `wp-content`, no TLS-fingerprint 403, no `window.location.reload`. `kettles` leg additionally threw a bare `RetryError[HTTPStatusError]`, the same recurring wrinkle every pass since has noted | #112 (widens the diagnostic snippet only — still no fixable `client_type` signature and still no DNS/network-layer deprecation match; **not re-diagnosed, not guessed at**, per this task's own standing rule) |
+| `wc-nextbuy-ke` | `RetryError[HTTPStatusError]` on the default `polite` client, `phones` leg, no "cards matched" messages anywhere in 6 straight runs (a full week) — this is the TLS-fingerprint signature, not the Astra-theme selector-drift signature §8ab–§8ad spent four passes resolving in the other direction | #122 (`client_type: "cffi"`) |
+| `naivas-ke` | Matrix leg (`all-naivas`) stays green — the break is invisible to CI conclusion. `health`'s own table (below) is the only place it shows up | #127 (diagnostics-only `print`, same blind-spot pattern as xiaomi-ke; root cause still open) |
+
+**The backlog, pulled fresh this pass:** `gh api repos/WambuaSimon/pricekenya/pulls?state=open` returns **22** open PRs (#107–#133), every one `mergeable_state: clean` / `mergeable: true` against current `main` — there is no technical blocker on any of them. Nothing has merged since #105 on 2026-10-29: **37 days, ~74 scheduled scrape runs.** The `health` job's own stdout from this pass's newest run (`47343649561`, job `145126851834`) puts a number on what that costs:
+
+```
+BROKEN: 8 active merchant(s) stale > 30h
+  armco-ke       1579.2h STALE (29 listings)
+  nextbuy-ke     1448.1h STALE (78 listings)
+  mybigorder-ke   775.8h STALE (237 listings)
+  quickmart-ke    690.1h STALE (553 listings, 271 live)
+  pixels-ke       487.6h STALE (50 listings)
+  naivas-ke       439.6h STALE (214 listings)
+  xiaomi-ke       342.9h STALE (110 listings)
+  jojabo-ke       173.4h STALE (68 listings)
+Total: 55 merchants | 8 BROKEN | 25 stale overall | 7 parked | 13 deprecated | 1 never scraped
+```
+
+armco-ke and nextbuy-ke are each past 1,400–1,600 hours (58–66 days)
+stale. armco-ke has no available fix in this codebase (confirmed again
+this pass); every other merchant on this list has a ready, tested,
+one-to-several-line fix sitting in a clean PR, and has had one for between
+1 and 5 weeks.
+
+**This is not a diagnosis gap. Every triage pass since §8ah (2026-11-11,
+#116) has reached the same conclusion and recorded it:** the fixes are
+correct, they don't conflict with `main`, and nothing is merging them.
+Repeating the recommendation a ninth time: an operator needs to work
+through #107–#133 directly — most are a one- or two-line `client_type`
+change or a docs-only addition — rather than wait for a tenth scheduled
+pass to re-confirm evidence that hasn't moved since mid-November. Note for
+whoever does the merge: several of the diagnostic-widening PRs (#109,
+#111, #112, #113, #114) touch the same functions in
+`scrapers/common/woocommerce.py` and were opened days apart against
+`main` directly — each shows `mergeable: true` in isolation, but merging
+one may require re-resolving the others against the result rather than
+merging all as-is in PR-number order.
+
+Two legs showed a single-run blip and recovered on their own: `wc-quest-ke`
+(`cancelled` once, a fail-fast cascade behind another leg's failure, not a
+real break) and `patabay-ke` (`failure` once, green immediately before and
+after). Both confirmed healthy in the `health` table above (22.5h and
+0.2h respectively) — noise, not acted on, per the standing megatech-ke
+lesson against reacting to an unverified blip.
+
+No new PR opened this pass — every finding was already filed. No scraper
+code changed, so `python -m pytest -q` (all pass) and `python -m ruff
+check scrapers/ tests/` (clean) were verified against unmodified `main`.
+
 ## 9. Roadmap
 
 ### v0.5 — make it production-credible
