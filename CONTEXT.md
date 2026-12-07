@@ -109,6 +109,101 @@ Two things this move does NOT do, both deliberate:
     `scrapers/config/wc_merchants.py`, which explain the same escalations
     and fixes inline and remain public.
 
+## 8as. Scheduled triage — same eight legs confirmed again, backlog now 23 PRs / 39 days (2026-12-07)
+
+Numbered §8as, continuing the chain §8ar (#134, 2026-12-05) started: §8k–§8ag
+live only in `OPERATIONS.md`'s git history (untracked since 2026-10-26),
+and §8ah onward exist only as separate unmerged docs PRs (#116, #119, #120,
+#124, #130, #131, #132, #133, #134) against this file — none merged, so
+`main`'s copy of this file still ends at §8.
+
+No `DATABASE_URL` and no general web egress in this environment (confirmed
+again this pass — the agent proxy returns `403` for every host not on its
+allowlist). Signal is entirely `gh run list --workflow=scrape.yml` and
+`gh api .../actions/jobs/<id>/logs`, plus the `health` job's own stdout
+(it runs with `DATABASE_URL` as a GH secret, so its DB-backed staleness
+table is readable without DB access of this session's own).
+
+Covered the last 4 scheduled runs (`47495429460` → `47697873215`,
+2026-12-05 07:42 → 2026-12-06 20:28 UTC), cross-checked against 4 more
+before that (`46557528064` → `47343649561`) for persistence. Re-pulled the
+actual log line for every red leg rather than trusting matrix color, per
+the fail-fast-cascade lesson §8k/§8m/§8o documented (a `cancelled` leg can
+be hiding behind a different leg's real failure).
+
+**Same eight legs as §8ar, independently re-confirmed from fresh logs
+first, then checked against the open PR backlog — nothing re-filed:**
+
+| Leg | This pass's signature (4/4 runs) | Already covered by |
+|---|---|---|
+| `all-quickmart` | `curl_cffi.requests.exceptions.HTTPError: HTTP Error 403` on the session-bootstrap GET in `quickmart.py`'s own `_fetch_electronics`, uncaught | #115 |
+| `all-xiaomi` | `ScraperYieldTooLow: xiaomi-ke: yielded ZERO listings but had 110 on record`, zero diagnostic output before it | #129 |
+| `all-mybigorder` | `RetryError[HTTPStatusError]` on the default `PoliteClient`, every category, every run | #123 |
+| `wc-jojabo-ke` | `RetryError[HTTPError]` (curl_cffi's own class) on every leaf | #108 + #111 |
+| `wc-pixels-ke` | Real HTTP 200, body head byte-for-byte `<title>Website Suspended</title>` | #121 (deprecate) |
+| `wc-armco-ke` | Real HTTP 200, same non-WooCommerce JS-build-tooling shell body since §8u — no fixable `client_type` signature | #112 (diagnostic widen only; root cause still open) |
+| `wc-nextbuy-ke` | `RetryError[HTTPStatusError]` on the default `polite` client, `phones` leg, no "cards matched" anywhere in 4 straight runs | #122 |
+| `naivas-ke` | Matrix leg (`all-naivas`) stays green in every run checked — the break is invisible to CI conclusion; only `health`'s DB-backed table shows it | #127 (diagnostics-only; root cause still open) |
+
+Spot-checked PRs #115, #108, #121, #122, #123 against this pass's own log
+pulls (not just title text) — every quoted log line, exception class and
+prior-listing count matches exactly, and `gh api .../pulls/<n>` reports
+`mergeable_state: clean` / `mergeable: true` for all nine PRs above against
+the current `main` tip. Confirmed they're not stale before relying on them.
+
+**One new signal, not yet actionable.** `wc-fivestar-ke` was green through
+`47495429460` (2026-12-05 07:42), then `cancelled` in the next two runs
+(`47565524848`, `47623035650` — both cascade-masked behind the eight legs
+above failing earlier in the same matrix, per the standing fail-fast
+mechanism), then a genuine `failure` in the newest run (`47697873215`,
+job `146235093854`): a mix of `zero cards (status 200, ...)` (body cut at
+the current 300-char snippet — too short to tell if it's a bot-mitigation
+shell) and bare `ReadTimeout`/`HTTPStatusError` across different categories
+in the same run, which doesn't cleanly match any single signature in the
+playbook. This is one genuine data point, not a confirmed pattern — per
+the megatech-ke lesson (§8j) against reacting to an unverified run, left
+as noise for now. If it recurs next pass, start with a wider diagnostic
+snippet (same fix class as #112/#113) before guessing at a `client_type`
+change.
+
+**The backlog, pulled fresh this pass:** 23 open PRs (`#107, #108, #109,
+#111-116, #118-124, #127, #129-134`), every one `mergeable_state: clean`
+against current `main`. Nothing has merged since #105 on 2026-10-29 —
+**39 days, ~78 scheduled scrape runs.** The `health` job's own stdout from
+this pass's newest run (`47697873215`, job `146254030856`):
+
+```
+BROKEN: 8 active merchant(s) stale > 30h
+  armco-ke       1633.8h STALE (29 listings)
+  nextbuy-ke     1502.7h STALE (78 listings)
+  mybigorder-ke   830.5h STALE (237 listings)
+  quickmart-ke    744.7h STALE (553 listings)
+  pixels-ke       542.3h STALE (50 listings)
+  naivas-ke       494.3h STALE (214 listings)
+  xiaomi-ke       397.5h STALE (110 listings)
+  jojabo-ke       228.1h STALE (68 listings)
+```
+
+Every one of these numbers is larger than §8ar recorded 2 days ago — the
+gap is actively widening, not holding steady.
+
+**Not a diagnosis gap, a merge gap.** This is the ninth consecutive
+scheduled pass since §8ah (2026-11-11, #116) to independently re-derive
+the same root causes and find them already filed. The fixes are small
+(mostly a one-line `client_type` change or a diagnostic-only print) and
+`mergeable: true` in isolation, but merging them is not this task's scope
+— it needs an operator to work through #107-#134 directly. Flagging again,
+per the standing note in §8ar, that #109/#111/#112/#113/#114 touch the
+same functions in `scrapers/common/woocommerce.py` and were opened
+separately against `main`, so merging one will likely require
+re-resolving the others rather than merging all in PR-number order.
+
+No new PR opened this pass — every finding was already filed, and the one
+new signal (`wc-fivestar-ke`) isn't yet confirmed enough to act on. No
+scraper code changed, so `python -m pytest -q` (all pass) and `python -m
+ruff check scrapers/ tests/` (clean) were verified against unmodified
+`main`.
+
 ## 9. Roadmap
 
 ### v0.5 — make it production-credible
