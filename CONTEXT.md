@@ -109,6 +109,99 @@ Two things this move does NOT do, both deliberate:
     `scrapers/config/wc_merchants.py`, which explain the same escalations
     and fixes inline and remain public.
 
+## 8at. Scheduled triage — same seven legs, fivestar-ke confirmed broken, backlog now 24 PRs / 41 days (2026-12-09)
+
+Continuing the chain §8as (#135, 2026-12-07) started. No `DATABASE_URL` and
+no general web egress in this environment — confirmed again this pass (a
+direct `httpx` probe of `fivestar.co.ke` from this sandbox hit `ProxyError:
+403 Forbidden (agent proxy: no rule or network setting allows this host)`).
+Signal is entirely `gh run list --workflow=scrape.yml`, `gh api
+.../actions/jobs/<id>/logs`, and the `health` job's own DB-backed stdout.
+
+Covered the last 4 scheduled runs (`47697873215` → `48187426003`,
+2026-12-06 20:28 → 2026-12-08 23:31 UTC). Pulled the actual log line for
+every red leg in the newest run rather than trusting matrix color.
+
+**Seven of eight legs are unchanged from §8as — re-confirmed, not re-filed:**
+
+| Leg | This pass's signature (run `48187426003`) | Already covered by |
+|---|---|---|
+| `all-quickmart` | `curl_cffi.requests.exceptions.HTTPError: HTTP Error 403` on the session-bootstrap GET | #115 |
+| `all-xiaomi` | `ScraperYieldTooLow: xiaomi-ke: yielded ZERO listings but had 110 on record`, still zero diagnostic output before it | #129 |
+| `all-mybigorder` | `RetryError[HTTPStatusError]` on the default `PoliteClient`, every category | #123 (+ #114) |
+| `wc-pixels-ke` | Real HTTP 200, body head now reads `<title>Website Suspended</title>` byte-for-byte — the clearest confirmation yet of the hosting-suspension diagnosis | #121 (deprecate) |
+| `wc-armco-ke` | Real HTTP 200, same non-WooCommerce JS-build-tooling shell since §8u, no fixable `client_type` signature | #112 (diagnostic widen only; root cause still open) |
+| `wc-nextbuy-ke` | `RetryError[HTTPStatusError]` on the default `polite` client, `phones` leg | #122 (+ #107/#113) |
+| `naivas-ke` | Matrix leg stays green; only the `health` job's DB-backed table shows it stale | #127 (diagnostics-only; root cause still open) |
+
+Spot-checked #115, #121, #122, #123, #129, #108, #111, #112 with
+`gh api .../pulls/<n>` — all report `mergeable_state: clean` /
+`mergeable: true` against current `main`.
+
+**`wc-jojabo-ke` is resolved.** It does not appear in run `48187426003`'s
+job list at all — #104 (merged 2026-10-29) holds. The `health` table shows
+it at 0.2h, fully fresh. #108 and #111 (both still open, both about
+jojabo-ke's diagnostic/retry handling) are now stale duplicates of an
+already-merged fix and should be closed rather than merged — flagging,
+not acting, since this pass didn't open either of them.
+
+**`wc-fivestar-ke` graduates from "noise" (§8as) to confirmed broken.**
+Failing in all 4 runs checked this pass, and the `health` job's own
+BROKEN list now carries it in place of jojabo-ke (which dropped off
+because it's fixed):
+
+```
+BROKEN: 8 active merchant(s) stale > 30h
+  armco-ke       1685.0h STALE (29 listings)
+  nextbuy-ke     1553.9h STALE (78 listings)
+  mybigorder-ke   881.7h STALE (237 listings)
+  quickmart-ke    796.0h STALE (553 listings)
+  pixels-ke       593.5h STALE (50 listings)
+  naivas-ke       545.5h STALE (214 listings)
+  xiaomi-ke       448.7h STALE (110 listings)
+  fivestar-ke      64.0h STALE (252 listings)
+```
+
+Diagnosis is still inconclusive, not guessed at: every leaf logs `page1
+zero cards (status 200, body head): '<!DOCTYPE html> ... Cache-control:
+no-cache ... Pragma: no-cache ... Expires: 0 ...'`, but the 300-char
+snippet cuts off inside `<head>`, before any `<script>` tag could appear —
+so there's no way to tell from this log alone whether it's the
+`setTimeout(...window.location.reload...)` JS-refresh shell (→
+`playwright-stealth`, the fix that held for housewife-ke/megatech-ke/
+quest-ke) or something else. This is the exact blind spot #109 (open,
+unmerged, `body_head` 300 → 2000 chars) already exists to fix — not
+re-filed as a merchant-specific PR, since #109 covers it generically for
+every WooCommerce merchant, fivestar-ke included. If #109 merges before
+the next scheduled run, that run's log should be enough to diagnose
+fivestar-ke without guessing.
+
+**The backlog, pulled fresh this pass:** 24 open PRs (`#107-#135`, minus
+a few numbers already closed as duplicates), still `mergeable_state: clean`
+against current `main` for every one spot-checked. Nothing has merged
+since #105 on 2026-10-29 — **41 days, ~82 scheduled scrape runs.** Every
+BROKEN merchant's stale-hours figure is larger than §8as recorded two days
+ago; the gap is still widening, not holding steady.
+
+**Not a diagnosis gap, a merge gap — now in its tenth consecutive pass.**
+This is the tenth scheduled pass since §8ah (2026-11-11, #116) to
+independently re-derive the same root causes and find them already filed,
+correct, and unmerged. The fixes remain small (a one-line `client_type`
+change, or a diagnostic-only print) and individually `mergeable: true`,
+but merging them is outside this task's scope — it needs an operator to
+work through #107-#135 directly, including closing #108/#111 as
+superseded by the already-merged #104. Repeating the standing note from
+§8ar/§8as: #109/#111/#112/#113/#114 all touch the same functions in
+`scrapers/common/woocommerce.py` and were opened separately against
+`main`, so merging one will likely require re-resolving the others.
+
+No new fix PR opened this pass — every finding was already filed, and
+`wc-fivestar-ke`'s new confirmed-broken status is still blocked on the
+same diagnostic-widening fix (#109) already in the backlog. No scraper
+code changed, so `python3.13 -m pytest -q` (all pass) and `python3.13 -m
+ruff check scrapers/ tests/` (clean) were verified against unmodified
+`main`.
+
 ## 9. Roadmap
 
 ### v0.5 — make it production-credible
