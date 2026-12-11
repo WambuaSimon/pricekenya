@@ -109,6 +109,80 @@ Two things this move does NOT do, both deliberate:
     `scrapers/config/wc_merchants.py`, which explain the same escalations
     and fixes inline and remain public.
 
+## 8au. Scheduled triage — eleventh consecutive pass, same eight legs, backlog now 25 PRs / 43 days (2026-12-11)
+
+Continuing the chain §8at (#136, 2026-12-09) started. No `DATABASE_URL` and
+no general web egress in this environment (unchanged from every prior
+pass). Signal is entirely `gh run list --workflow=scrape.yml`, `gh api
+.../actions/jobs/<id>/logs`, and the `health` job's own DB-backed stdout.
+
+Covered the last 4 completed scheduled runs (`47966887160` → `48460737676`,
+2026-12-08 01:57 → 2026-12-10 02:58 UTC), plus the two runs before that for
+context. Pulled the actual log line for every red leg in the newest run
+rather than trusting matrix color.
+
+**All eight legs are unchanged from §8at — re-confirmed, not re-filed:**
+
+| Leg | This pass's signature (run `48460737676`, 2026-12-10 02:58) | Already covered by |
+|---|---|---|
+| `all-quickmart` | `curl_cffi.requests.exceptions.HTTPError: HTTP Error 403` on the session-bootstrap GET | #115 |
+| `all-xiaomi` | `ScraperYieldTooLow: xiaomi-ke: yielded ZERO listings but had 110 on record`, still zero diagnostic output before it | #129 |
+| `all-mybigorder` | `RetryError[HTTPStatusError]` on the default `PoliteClient`, every category | #123 (+ #114) |
+| `wc-pixels-ke` | Real HTTP 200, body head still `<title>Website Suspended</title>` byte-for-byte | #121 (deprecate) |
+| `wc-armco-ke` | Real HTTP 200, same non-WooCommerce JS-build-tooling shell since §8u (`<!doctype html>...<meta name="google-site-verification"...`), no fixable `client_type` signature | #112 (diagnostic widen only; root cause still open) |
+| `wc-nextbuy-ke` | `RetryError[HTTPStatusError]` on the default `polite` client, `phones` leg | #122 (+ #107/#113) |
+| `wc-fivestar-ke` | Real HTTP 200, body head still cuts off inside `<head>` (`<meta http-equiv="Cache-control" content="no-cache">...`) before any `<script>` tag could appear — same blind spot §8at flagged | #109 (diagnostic widen, generic) |
+| `naivas-ke` | Matrix leg stays green (`scrape (all-naivas)`: success in all 4 runs this pass); only the `health` job's DB-backed table shows it stale | #127 (diagnostics-only; root cause still open) |
+
+Spot-checked #107, #109, #112, #114, #115, #121, #122, #123, #127, #129 —
+all still `mergeable_state: clean` / `mergeable: true` against current
+`main`.
+
+`wc-jojabo-ke` stays resolved — green in all 4 runs checked this pass,
+consistent with §8at. #108/#111 remain stale duplicates of the
+already-merged #104; still not acted on, since this pass didn't open
+either of them.
+
+**Nothing new this pass.** No merchant crossed from "noise" to "confirmed
+broken" or vice versa. The `health` job's own BROKEN table (job
+`148889757898`, run `48460737676`) lists the same eight merchants §8at
+did, every stale-hours figure larger than two days ago:
+
+```
+BROKEN: 8 active merchant(s) stale > 30h
+  armco-ke       1712.5h STALE (29 listings)
+  nextbuy-ke     1581.4h STALE (78 listings)
+  mybigorder-ke   909.1h STALE (237 listings)
+  quickmart-ke    823.4h STALE (553 listings)
+  pixels-ke       620.9h STALE (50 listings)
+  naivas-ke       572.9h STALE (214 listings)
+  xiaomi-ke       476.2h STALE (110 listings)
+  fivestar-ke      91.5h STALE (252 listings)
+```
+
+**The backlog, pulled fresh this pass:** 25 open PRs (`#107-#136`, minus a
+few numbers already closed — #108/#111/#117/#125/#126/#128 all superseded
+or self-inflicted duplicates per prior passes' notes), still
+`mergeable_state: clean` for every one spot-checked. Nothing has merged
+since #105 on 2026-10-29 — **43 days, ~86 scheduled scrape runs.**
+
+**Still not a diagnosis gap, a merge gap — now in its eleventh consecutive
+pass.** This is the eleventh scheduled pass since §8ah (2026-11-11, #116)
+to independently re-derive the same root causes and find them already
+filed, correct, and unmerged. The fixes remain small (a one-line
+`client_type` change, or a diagnostic-only print) and individually
+`mergeable: true`, but merging them is outside this task's scope — it
+needs an operator to work through #107-#136 directly, including closing
+the stale jojabo-ke duplicates. Repeating the standing note from
+§8ar-§8at: #109/#111/#112/#113/#114 all touch the same functions in
+`scrapers/common/woocommerce.py` and were opened separately against
+`main`, so merging one will likely require re-resolving the others.
+
+No new fix PR opened this pass — every finding was already filed and
+unchanged. No scraper code changed, so `python3.13 -m pytest -q` (all
+pass) and `python3.13 -m ruff check scrapers/ tests/` (clean) were
+verified against unmodified `main`.
+
 ## 9. Roadmap
 
 ### v0.5 — make it production-credible
