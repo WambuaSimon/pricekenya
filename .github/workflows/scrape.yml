@@ -157,7 +157,7 @@ jobs:
           # leaf, every scheduled run, for 8 straight runs with zero
           # recovery since the escalation landed 2026-09-07. See
           # wc_merchants.py and OPERATIONS.md §8p.
-          - wc-smartphoneskenya-ke
+          - wc-smartphoneskenya-ke  # playwright-stealth (was cffi; JS-refresh challenge escalated 2026-12-23)
           # wc-tclke-ke deprecated 2026-09-06: site rebuilt on base44, a JS
           # app platform serving an SPA shell with no WooCommerce markup.
           # See wc_merchants.py.
@@ -219,7 +219,7 @@ jobs:
       # Chromium only downloads once per runner then caches; the ~200MB is
       # only paid for merchants that actually use client_type: "playwright".
       - name: Install chromium (Playwright merchants only)
-        if: matrix.target == 'patabay-ke' || matrix.target == 'wc-megatech-ke' || matrix.target == 'wc-housewife-ke' || matrix.target == 'solarstore-ke' || matrix.target == 'wc-solarshop-ke'
+        if: matrix.target == 'patabay-ke' || matrix.target == 'wc-megatech-ke' || matrix.target == 'wc-housewife-ke' || matrix.target == 'solarstore-ke' || matrix.target == 'wc-solarshop-ke' || matrix.target == 'wc-smartphoneskenya-ke'
         run: playwright install chromium --with-deps
       - name: Scrape ${{ matrix.target }}
         run: python -m scrapers.ingest ${{ matrix.target }}
