@@ -1,5 +1,8 @@
 # The TRIAGE block
 
+**Trigger:** add the `autofix` label to a PR. (Or run the *Approve
+scraper fix* workflow manually with a PR number.)
+
 `approve-fix.yml` sends you a brief on Telegram and then waits on the
 `scraper-fixes` environment for your approval. The brief is only worth
 anything if it answers *"should I say yes?"* without opening a laptop.
