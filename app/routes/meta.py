@@ -161,7 +161,6 @@ def _build_sitemap_xml(session: Session) -> tuple[str, int]:
     last_checked_at + serializes the whole thing into 1MB+ of XML. Only
     called from the /sitemap.xml route when the cache is missing or
     stale (see the SITEMAP_CACHE_TTL_HOURS constant)."""
-    from datetime import UTC as _UTC
     from datetime import datetime as _datetime
     from xml.sax.saxutils import escape as xml_escape
 
@@ -227,11 +226,7 @@ def _build_sitemap_xml(session: Session) -> tuple[str, int]:
     #
     # Sub-threshold products remain reachable via category pages and search;
     # they just don't get promoted to Google via the sitemap.
-    from datetime import timedelta as _timedelta
-
-    from app.indexing import FRESHNESS_DAYS, indexable_having
-
-    freshness_cutoff = _datetime.now(_UTC) - _timedelta(days=FRESHNESS_DAYS)
+    from app.indexing import fresh_having, indexable_having
 
     product_rows = session.exec(
         select(
@@ -245,7 +240,7 @@ def _build_sitemap_xml(session: Session) -> tuple[str, int]:
         .where(Listing.in_stock.is_(True))
         .group_by(Product.id)
         .having(indexable_having())
-        .having(func.max(Listing.last_checked_at) >= freshness_cutoff)
+        .having(fresh_having())
         .order_by(func.max(Listing.last_checked_at).desc())
     ).all()
 

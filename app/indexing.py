@@ -27,10 +27,30 @@ The rule is now defined once, in two forms that must stay equivalent:
 
 `tests/test_sitemap_indexability.py` asserts the two agree; add a case
 there before changing either.
+
+They diverged a second time, in the opposite direction, and the fix is
+below. `FRESHNESS_DAYS` was applied only by the sitemap query, inlined
+there rather than taken from here, so a product whose offers were all
+last verified months ago was dropped from the sitemap while its page went
+on serving no `robots` tag at all. Measured 2026-12-26: **1,482 of 7,317
+indexable products (20%)** were in that state, pages returning 200 with a
+price nobody had re-checked in 60-104 days and no sitemap entry. Verified
+live on /p/vitron-90l-vdr90ss-single and /p/lg-187l-gnb202sqbb-double.
+
+(Search-performance figures that sized the tradeoff are kept out of this
+file on purpose — this repo is public, and §8 of CONTEXT.md is the standing
+reason why operational detail does not get committed here.)
+
+That is the 2026-08-22 contradiction mirrored: instead of advertising a
+URL and then refusing to index it, the site declined to advertise a URL
+while inviting Google to index it anyway — and the page a shopper lands
+on quotes a stale price, which is worse than either. Freshness is now
+part of the shared rule, in both forms, so the two cannot drift on it.
 """
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 # A product page earns indexing when it can show a shopper a real, live
@@ -66,18 +86,74 @@ from typing import Any
 MIN_DISTINCT_MERCHANTS = 1
 
 # Products whose every listing hasn't been re-verified within this window
-# are almost certainly delisted upstream — don't advertise them to Google.
-# Sitemap-only: the page itself still renders for anyone holding the link.
+# are almost certainly delisted upstream — don't advertise them to Google,
+# and don't let the page invite indexing either.
+#
+# This was sitemap-only until 2026-12-26, which is exactly how the page and
+# the sitemap drifted apart again (see the module docstring). It now feeds
+# both `offers_are_fresh()` and `fresh_having()`. The page still RENDERS for
+# anyone holding the link — stale offers are shown with their own
+# "checked <date>" stamp — it just stops asking to be indexed.
+#
+# Note what this does not fix: nothing in the ingest pipeline ever marks a
+# listing out of stock when it stops appearing in a merchant's catalog (see
+# `_reject` in scrapers/ingest.py, which only retires rows it actively
+# rejects). So a delisted product keeps `in_stock=True` with a frozen
+# timestamp forever, and this window is what stops that becoming an indexed
+# page quoting a months-old price. A retirement sweep would address the
+# cause; this addresses the symptom.
 FRESHNESS_DAYS = 60
+
+
+def _freshness_cutoff() -> datetime:
+    return datetime.now(UTC) - timedelta(days=FRESHNESS_DAYS)
+
+
+def offers_are_fresh(offers: list[dict[str, Any]]) -> bool:
+    """True when at least one rendered offer was re-verified recently.
+
+    Mirrors `fresh_having()`. A listing with no `last_checked_at` has
+    never been verified and cannot make a page fresh.
+
+    Timestamps are compared in UTC. Postgres hands back aware datetimes;
+    the SQLite test fixtures can produce naive ones, so naive values are
+    read as UTC rather than raising on the comparison.
+    """
+    cutoff = _freshness_cutoff()
+    for o in offers:
+        checked = o["listing"].last_checked_at
+        if checked is None:
+            continue
+        if checked.tzinfo is None:
+            checked = checked.replace(tzinfo=UTC)
+        if checked >= cutoff:
+            return True
+    return False
 
 
 def offers_are_indexable(offers: list[dict[str, Any]]) -> bool:
     """True when the rendered offer list justifies indexing the page.
 
     `offers` is the list built by `app/routes/products.py` — already
-    filtered to in-stock listings, each entry carrying a `merchant`.
+    filtered to in-stock listings, each entry carrying a `merchant` and a
+    `listing`.
     """
-    return len({o["merchant"].id for o in offers}) >= MIN_DISTINCT_MERCHANTS
+    if len({o["merchant"].id for o in offers}) < MIN_DISTINCT_MERCHANTS:
+        return False
+    return offers_are_fresh(offers)
+
+
+def fresh_having():
+    """The aggregate form of `offers_are_fresh`, for a GROUP BY query.
+
+    Same caller contract as `indexable_having()`: group by `Product.id`
+    and restrict the joined rows to `Listing.in_stock IS TRUE`.
+    """
+    from sqlalchemy import func
+
+    from db.models import Listing
+
+    return func.max(Listing.last_checked_at) >= _freshness_cutoff()
 
 
 def indexable_having():
