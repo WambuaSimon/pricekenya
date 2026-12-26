@@ -892,6 +892,9 @@ Continuing the chain §8at (#136, 2026-12-09) started. No `DATABASE_URL` and
 ## 8av. Scheduled triage — twelfth consecutive pass, same eight legs, backlog now 26 PRs / 49 days (2026-12-17)
 
 Continuing the chain §8au (#137, 2026-12-11) started. No `DATABASE_URL` and
+## 8aw. Scheduled triage — thirteenth consecutive pass, same eight legs, backlog now 27 PRs / 51 days (2026-12-19)
+
+Continuing the chain §8av (#138, 2026-12-17) started. No `DATABASE_URL` and
 no general web egress in this environment (unchanged from every prior
 pass). Signal is entirely `gh run list --workflow=scrape.yml`, `gh api
 .../actions/jobs/<id>/logs`, and the `health` job's own DB-backed stdout.
@@ -1089,6 +1092,72 @@ require re-resolving the others.
 No new fix PR opened this pass — every finding was already filed and
 unchanged. No scraper code changed, so `python3.13 -m pytest -q` (all
 pass) and `python3.13 -m ruff check scrapers/ tests/` (clean) were
+Covered the last 4 completed scheduled runs (`49986787372` → `50352280547`,
+2026-12-17 05:49 → 2026-12-18 17:42 UTC) — the four runs after the ones
+§8av checked. Pulled the actual log line for every red leg in the newest
+run (`50352280547`) rather than trusting matrix color.
+
+**All eight legs are unchanged from §8av — re-confirmed, not re-filed:**
+
+| Leg | This pass's signature (run `50352280547`, 2026-12-18 17:42) | Already covered by |
+|---|---|---|
+| `all-quickmart` | `curl_cffi.requests.exceptions.HTTPError: HTTP Error 403` on the session-bootstrap GET, wrapped in `tenacity.RetryError` | #115 |
+| `all-xiaomi` | `ScraperYieldTooLow: xiaomi-ke: yielded ZERO listings but had 110 on record`, still zero diagnostic output before it | #129 |
+| `all-mybigorder` | `RetryError[HTTPStatusError]` on every category (`mobile-phones-2nrkr`, `tablets-krf7b`, `phone-accessories-n24ys`, `laptops-vw5gf`, `televisions-u1yat`...) | #123 (+ #114) |
+| `wc-pixels-ke` | Every leaf logs `RetryError[ConnectError]` — unchanged from §8av's "no longer answering at all" signature, hosting still not back | #121 (deprecate) |
+| `wc-armco-ke` | Real HTTP 200, zero cards on every leaf. Body head still `<html lang="en" class="theme-christmas" data-season-until="1798750800000">` — same non-WooCommerce JS-build-tooling shell since §8u | #112 (diagnostic widen only; root cause still open) |
+| `wc-nextbuy-ke` | `ScraperYieldTooLow` + `RetryError[HTTPStatusError]` on the `phones` leg — matches #122's TLS-fingerprint signature, zero recurrence of the older selector-drift one | #122 (+ #107/#113) |
+| `wc-fivestar-ke` | `[wc] fivestar-ke/<leaf> page1 zero cards (status 200, ...)` across `audio`, `blenders`, `cameras`, `cooking` | #109 (diagnostic widen, generic) |
+| `naivas-ke` | Matrix leg stays green (`scrape (all-naivas)`: not in the failing-jobs list in any of the 4 runs); only the `health` job's DB-backed table shows it stale | #127 (diagnostics-only; root cause still open) |
+
+`wc-jojabo-ke` and `wc-nairobilaptops-ke` were green in all 4 runs checked
+this pass — no recurrence of the single-run `wc-nairobilaptops-ke` blip
+§8av already called noise.
+
+**`health` job's BROKEN table, pulled fresh from the newest run**
+(job `155379409675`, run `50352280547`) — same eight merchants §8av
+listed, every stale-hours figure larger by ~45h (the gap between the two
+passes' newest runs):
+
+```
+BROKEN: 8 active merchant(s) stale > 30h
+  armco-ke       1919.3h STALE (29 listings)
+  nextbuy-ke     1788.2h STALE (78 listings)
+  mybigorder-ke  1116.0h STALE (237 listings)
+  quickmart-ke   1030.2h STALE (553 listings)
+  pixels-ke       827.8h STALE (50 listings)
+  naivas-ke       779.8h STALE (214 listings)
+  xiaomi-ke       683.0h STALE (110 listings)
+  fivestar-ke     298.3h STALE (252 listings)
+Total: 55 merchants | 8 BROKEN | 26 stale overall | 7 parked | 13 deprecated | 1 never scraped
+```
+
+**The backlog, pulled fresh this pass:** 27 open PRs (`#107-#138`, minus
+the same closed duplicates prior passes already named —
+#108/#111/#117/#125/#126/#128 — which, correction, are not actually
+closed: #108 and #111 are still open per `gh api .../pulls?state=open`,
+unchanged from §8av's own note that they "remain... not acted on"; only
+#117/#125/#126/#128 are closed). Nothing has merged since #105 on
+2026-10-29 — **51 days, ~102 scheduled scrape runs.** Spot-checked
+#107/#109/#112/#113/#114/#115/#121/#122/#123/#127/#129 again: all still
+`mergeable: true` / `mergeable_state: clean` against current `main`.
+
+**Still not a diagnosis gap, a merge gap — now in its thirteenth
+consecutive pass.** Every currently-broken leg already has a correct,
+unmerged, non-conflicting-with-main fix or diagnostic PR filed, several
+dated back to early November. The fixes stay small (a one-line
+`client_type` change, a diagnostic-print widen, or a deprecation) and
+individually mergeable, but merging them is outside this task's scope —
+it needs an operator to work through #107-#138 directly. Repeating the
+standing note from §8ar-§8av: #109/#111/#112/#113/#114 all touch the same
+functions in `scrapers/common/woocommerce.py` and were opened separately
+against `main`, so merging one will likely require re-resolving the
+others — resolve them in one sitting rather than one at a time to avoid
+N rounds of conflict-fixing.
+
+No new fix PR opened this pass — every finding was already filed and
+unchanged, and no scraper code was touched. `python3.13 -m pytest -q`
+(all pass) and `python3.13 -m ruff check scrapers/ tests/` (clean) were
 verified against unmodified `main`.
 
 ## 9. Roadmap
