@@ -10,6 +10,32 @@ name: Scraper triage
 # for ~20 scheduled windows while the answer was one request to
 # /wp-json/wc/store/v1/products. See .claude/skills/scraper-triage/.
 #
+# Cost: subscription only, metered API parked (2026-12-26)
+# --------------------------------------------------------
+# This agent authenticates ONLY with CLAUDE_CODE_OAUTH_TOKEN, which runs it
+# on a Claude Pro/Max subscription at no additional per-run cost. The
+# action's other credential, `anthropic_api_key`, bills per token and is
+# deliberately not wired up.
+#
+# Why, so nobody re-adds it without the numbers: a triage pass reads CI
+# logs, fetches merchant pages and writes a PR, and an agentic loop resends
+# its history every turn. On Claude Opus 5 ($5/MTok in, $25/MTok out, cached
+# reads ~a tenth of input) one pass was estimated at roughly $2-6, and the
+# trigger can fire twice a day while legs are red -- order $120-360/month at
+# the worst case. For a side project whose entire hosting bill is ~$13.50/mo
+# (see CONTEXT.md §6), that is the wrong trade. Sonnet 5 would be ~40% of it
+# and still the wrong trade.
+#
+# Note those are estimates, not measurements -- nobody has watched a real
+# pass yet. If metered billing is ever reconsidered, measure one run on a
+# subscription token first and decide against actual usage.
+#
+# Without a token this workflow is dormant: it reports that it is parked and
+# exits green. The playbook it would have used, .claude/skills/scraper-triage,
+# is not gated on any of this -- run it locally against a failed scrape and
+# it behaves identically, which is how the armco-ke, solarshop-ke and
+# fivestar-ke fixes were actually produced.
+#
 # DATABASE_URL is deliberately NOT set here. app/config.py falls back to a
 # local sqlite file, so even a mistaken `seed.load` hits a throwaway file on
 # the runner instead of production Render Postgres. Staleness data comes from
@@ -46,29 +72,35 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      # Fail with a sentence rather than a stack trace when neither credential
-      # is configured.
-      - name: Require a Claude credential
+      # Subscription credential only -- see the "Cost" note in the header.
+      #
+      # Absent a token this job goes DORMANT rather than failing. A failing
+      # preflight would paint a red run on every red scrape, twice a day,
+      # which is precisely the recurring noise this whole effort exists to
+      # remove. A skipped run says "not configured" and stays quiet.
+      - name: Check for a Claude credential
+        id: cred
         env:
-          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           if [ -n "${OAUTH:-}" ]; then
-            echo "Using CLAUDE_CODE_OAUTH_TOKEN (runs on your Claude subscription)."
-          elif [ -n "${KEY:-}" ]; then
-            echo "Using ANTHROPIC_API_KEY (metered API billing)."
+            echo "have=true" >> "$GITHUB_OUTPUT"
+            echo "Running on CLAUDE_CODE_OAUTH_TOKEN (Claude subscription)."
           else
-            echo "::error::No Claude credential configured. Either:"
-            echo "::error::  subscription  — claude setup-token, then: gh secret set CLAUDE_CODE_OAUTH_TOKEN"
-            echo "::error::  metered API   — gh secret set ANTHROPIC_API_KEY"
-            exit 1
+            echo "have=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Triage agent is parked -- no CLAUDE_CODE_OAUTH_TOKEN set."
+            echo "::notice::To activate: claude setup-token, then gh secret set CLAUDE_CODE_OAUTH_TOKEN"
+            echo "::notice::Nothing was diagnosed. Triage the failed scrape by hand, or run"
+            echo "::notice::the scraper-triage skill locally, where it works the same way."
           fi
 
       - uses: actions/checkout@v4
+        if: steps.cred.outputs.have == 'true'
         with:
           fetch-depth: 0
 
       - uses: actions/setup-python@v5
+        if: steps.cred.outputs.have == 'true'
         with:
           python-version: '3.12'
           cache: 'pip'
@@ -76,16 +108,17 @@ jobs:
       # Installed so the agent can dry-run a scraper and report real listing
       # counts. Verifying a fix is the core requirement of the skill.
       - name: Install deps
+        if: steps.cred.outputs.have == 'true'
         run: pip install -e ".[dev]"
 
       - name: Triage
+        if: steps.cred.outputs.have == 'true'
         uses: anthropics/claude-code-action@v1
         with:
-          # Either credential works. CLAUDE_CODE_OAUTH_TOKEN runs this on an
-          # existing Claude Pro/Max subscription instead of metered API
-          # credits — generate it with `claude setup-token` locally. The API
-          # key is the alternative when there is no subscription to use.
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Subscription only, by decision (2026-12-26). The action also
+          # accepts `anthropic_api_key` for metered per-token billing; that
+          # is deliberately NOT wired up here. See the Cost note in the
+          # workflow header before re-adding it.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           additional_permissions: |
             actions: read

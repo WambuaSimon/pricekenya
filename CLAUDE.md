@@ -64,17 +64,28 @@ rather than reasoning about it.
 
 ## Running the triage agent
 
-`.github/workflows/triage.yml` needs one Claude credential, either:
+`.github/workflows/triage.yml` authenticates **only** with
+`CLAUDE_CODE_OAUTH_TOKEN`, which runs it on a Claude Pro/Max subscription:
 
-- `CLAUDE_CODE_OAUTH_TOKEN` — runs on an existing Claude Pro/Max
-  subscription rather than metered API credits. Generate with
-  `claude setup-token`, then `gh secret set CLAUDE_CODE_OAUTH_TOKEN`.
-- `ANTHROPIC_API_KEY` — metered per token. `gh secret set ANTHROPIC_API_KEY`.
+```
+claude setup-token
+gh secret set CLAUDE_CODE_OAUTH_TOKEN
+```
 
-Prefer the subscription if there is one; the agent's cost profile is
-otherwise real (it reads CI logs and fetches merchant pages, so the
-context grows). `--model` in that workflow is the main cost lever if you
-go the metered route.
+**Metered API billing is parked, on purpose (2026-12-26).** The action also
+accepts `anthropic_api_key`, which bills per token; it is not wired up.
+Estimated at roughly $2-6 per triage pass on Opus 5, firing up to twice a
+day while legs are red, against a project whose whole hosting bill is
+~$13.50/mo. Don't re-add it without reading the cost note in that
+workflow's header and measuring a real pass first.
+
+Without a token the workflow is **dormant** — it reports that it is parked
+and exits green, rather than painting a red run on every failed scrape.
+
+None of this gates the playbook. `.claude/skills/scraper-triage` works
+locally against a failed scrape and behaves the same way; that is how the
+armco-ke, solarshop-ke and fivestar-ke fixes were actually produced. The
+workflow only buys you the agent running unattended.
 
 ## Shipping a fix
 
