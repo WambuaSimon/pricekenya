@@ -29,10 +29,16 @@ OPERATIONS.md
 # Vendored Neon agent skills + their lockfile, installed by
 # `npx neon@latest skills -s neon -s neon-postgres`. Re-installable on
 # demand and updated with `neon skills update`, so they are tooling state
-# rather than source. Drop these two lines if the team decides to vendor
+# rather than source. Drop these lines if the team decides to vendor
 # them deliberately.
+#
+# Listed per-directory rather than as a blanket `/.claude/skills/`: that
+# rule also swallowed first-party skills, and git cannot re-include a path
+# inside an excluded directory, so a project skill was silently untracked
+# and would never have reached CI (where the triage agent needs to read it).
 /skills-lock.json
-/.claude/skills/
+/.claude/skills/neon/
+/.claude/skills/neon-postgres/
 
 # Design handoff drop (rsync'd from Downloads, ~3.4MB of PNGs + a vendored
 # support.js). Working material, not source. Untracked once already in #66's
