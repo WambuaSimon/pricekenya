@@ -2,8 +2,13 @@
 
 MyBigOrder (mybigorder.com) is a Kenyan multi-vendor marketplace. It runs a
 server-rendered PHP storefront ("Active eCommerce CMS" — same template family
-as many Bagisto/CS-Cart forks). No Cloudflare wall, no TLS fingerprinting;
-plain httpx via `PoliteClient` gets through fine. Prices are already in KSh.
+as many Bagisto/CS-Cart forks). Prices are already in KSh.
+
+Started TLS-fingerprinting GHA IPs on 2026-11-18: every category began
+raising a bare `RetryError[HTTPStatusError]` on plain httpx, replacing the
+previously-silent zero-card failure this scraper used to see. Chrome TLS
+impersonation (`CffiPoliteClient`) is the established fix for this signature
+elsewhere in this codebase (tclke-ke, smartphoneskenya-ke, nextbuy-ke).
 
 **URL structure:**
 - Category listings: `/category/<slug>` with `?page=N` pagination.
@@ -40,7 +45,7 @@ import re
 from collections.abc import AsyncIterator
 from decimal import Decimal
 
-from scrapers.common.base import PoliteClient, RawListing
+from scrapers.common.base import CffiPoliteClient, RawListing
 
 MERCHANT_META = {
     "slug": "mybigorder-ke",
@@ -192,7 +197,7 @@ def _parse_cards(
 
 
 async def _fetch_category(
-    client: PoliteClient,
+    client: CffiPoliteClient,
     slug: str,
     *,
     fixed_category_slug: str | None,
@@ -210,7 +215,7 @@ async def _fetch_category(
             # or throttled is a bigger problem than losing that subcategory's
             # data for one cron cycle.
             #
-            # `str(e)` matters here, not just the class name: PoliteClient.get
+            # `str(e)` matters here, not just the class name: CffiPoliteClient.get
             # is @retry-wrapped, so failures surface as tenacity's RetryError,
             # whose __str__ embeds the wrapped Future repr (e.g. "state=
             # finished raised HTTPStatusError") naming the *actual* underlying
@@ -221,6 +226,26 @@ async def _fetch_category(
                   f"({type(e).__name__}: {e}); skipping rest of this category")
             return
         listings = _parse_cards(resp.text, fixed_category_slug=fixed_category_slug)
+        if page == 1 and not listings:
+            # The GET succeeded (no exception above) but nothing parsed out
+            # of it — a silent zero-yield with no diagnostic of its own,
+            # unlike the except-block above or woocommerce.py's "zero cards"
+            # canary (§8h/§8i). All-mybigorder has gone from "failed (X);
+            # skipping" to raising ScraperYieldTooLow with *no* preceding
+            # print at all (every category, every scheduled run since at
+            # least 2026-11-04), meaning the site is now returning 200s that
+            # `_parse_cards` can't extract anything from — either the card
+            # marker itself changed or the per-field regexes inside a
+            # still-matching card drifted. Report which so the next run's
+            # log shows the actual signature instead of a bare
+            # ScraperYieldTooLow.
+            card_count = resp.text.count(_CARD_MARKER)
+            body_head = (resp.text or "")[:800].replace("\n", " ")
+            print(
+                f"mybigorder: {slug} page {page} got status "
+                f"{resp.status_code}, {card_count} card marker(s) found but "
+                f"zero parsed (selector drift?): {body_head!r}"
+            )
         new_this_page = 0
         for r in listings:
             if r.url in seen:
@@ -235,7 +260,7 @@ async def _fetch_category(
             return
 
 
-async def _fetch_all(client: PoliteClient) -> AsyncIterator[RawListing]:
+async def _fetch_all(client: CffiPoliteClient) -> AsyncIterator[RawListing]:
     seen: set[str] = set()
     # 1:1 mappings first.
     for leaf_slug, mbo_slug in _LEAF_TO_URL.items():
@@ -258,7 +283,7 @@ async def _fetch_all(client: PoliteClient) -> AsyncIterator[RawListing]:
 
 
 async def fetch_all() -> AsyncIterator[RawListing]:
-    client = PoliteClient()
+    client = CffiPoliteClient()
     try:
         async for r in _fetch_all(client):
             yield r
