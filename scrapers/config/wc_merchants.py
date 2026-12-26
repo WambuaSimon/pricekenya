@@ -16,22 +16,6 @@ from __future__ import annotations
 
 # merchant_slug → { meta: {...}, leaf_to_urls: { leaf: [url, ...] } }
 WC_MERCHANTS: dict[str, dict] = {
-    "fivestar-ke": {
-        "meta": {"slug": "fivestar-ke", "name": "Fivestar Electronics", "base_url": "https://fivestar.co.ke"},
-        "leaf_to_urls": {
-            "audio": ["https://fivestar.co.ke/product-category/accessories/headphones"],
-            "blenders": ["https://fivestar.co.ke/product-category/kitchen-electronics/blender"],
-            "cameras": ["https://fivestar.co.ke/product-category/cameras", "https://fivestar.co.ke/product-category/cameras/xiaomi-cameras"],
-            "cooking": ["https://fivestar.co.ke/product-category/kitchen-electronics/cooker", "https://fivestar.co.ke/product-category/kitchen-electronics/microwaves"],
-            "laptops": ["https://fivestar.co.ke/product-category/laptops", "https://fivestar.co.ke/product-category/laptops/lenovo-laptops"],
-            "phone-tablet-accessories": ["https://fivestar.co.ke/product-category/accessories"],
-            "phones": ["https://fivestar.co.ke/product-category/smartphones", "https://fivestar.co.ke/product-category/smartphones/mobile-phones"],
-            "refrigerators": ["https://fivestar.co.ke/product-category/kitchen-electronics/chest-freezers", "https://fivestar.co.ke/product-category/kitchen-electronics/fridge", "https://fivestar.co.ke/product-category/kitchen-electronics/showcase-fridges"],
-            "tablets": ["https://fivestar.co.ke/product-category/smartphones/kids-tablets", "https://fivestar.co.ke/product-category/smartphones/tablet"],
-            "tvs": ["https://fivestar.co.ke/product-category/accessories/tv", "https://fivestar.co.ke/product-category/smart-tvs", "https://fivestar.co.ke/product-category/smart-tvs/samsung-smart-tvs"],
-            "washers-dryers": ["https://fivestar.co.ke/product-category/dryers", "https://fivestar.co.ke/product-category/dryers/hisense-dryers", "https://fivestar.co.ke/product-category/dryers/samsung-dryers"],
-        },
-    },
     "le-ke": {
         "meta": {"slug": "le-ke", "name": "LE Kenya", "base_url": "https://le.co.ke"},
         "leaf_to_urls": {
@@ -292,35 +276,6 @@ WC_MERCHANTS: dict[str, dict] = {
             "tvs": ["https://nairobilaptops.co.ke/product-category/televisions"],
         },
     },
-    "solarshop-ke": {
-        "meta": {"slug": "solarshop-ke", "name": "SolarShop Africa", "base_url": "https://solarshop.co.ke"},
-        # Solar-focused specialist. Dropping /solar-charge-controllers/ URLs
-        # (my keyword discovery routed them to console-accessories because
-        # "controller" is in the leaf keyword — that's for PS5/Xbox pads,
-        # not power electronics; no matcher covers charge controllers yet).
-        # Also dropping /solar-dc-cables-accessories/ and outdoor-lights.
-        #
-        # Every leaf started failing 2026-09-03 with RetryError[HTTPStatusError]
-        # (and one ConnectError) on plain httpx from GHA IPs — a 403 on every
-        # path, homepage included, so the site is fingerprinting TLS rather
-        # than blocking by UA or URL. Chrome impersonation via curl_cffi
-        # restored 200 with intact WooCommerce markup (1.0MB, 24 listings on
-        # page 1). Same pattern as tclke-ke/eamobitech-ke. See OPERATIONS.md
-        # §8m.
-        #
-        # cffi stopped holding 2026-10-22: every leaf started throwing
-        # curl_cffi's own HTTPError (a real HTTP error status under Chrome
-        # TLS impersonation, not httpx's HTTPStatusError and not a
-        # Timeout/ConnectTimeout) on two consecutive scheduled runs. Same
-        # escalation signature smartdevices-ke/eamobitech-ke (§8n) and
-        # audiocom-ke (§8t) already went through — escalated to
-        # playwright-stealth. See OPERATIONS.md §8af.
-        "client_type": "playwright-stealth",
-        "leaf_to_urls": {
-            "inverters": ["https://solarshop.co.ke/product-category/solar-inverters"],
-            "solar-batteries": ["https://solarshop.co.ke/product-category/solar-batteries", "https://solarshop.co.ke/product-category/solar-batteries/lithium-ion-batteries"],
-        },
-    },
     # solarstore-ke moved to scrapers/merchants/solarstore.py (WC Store API).
     # Their frontend theme throws WordPress critical errors (HTTP 500 on every
     # /product-category/*/ URL) as of 2026-08. Store API endpoint still works.
@@ -392,21 +347,16 @@ WC_MERCHANTS: dict[str, dict] = {
             "washers-dryers": ["https://housewifesparadise.com/product-category/home-appliances/lg-dishwashers", "https://housewifesparadise.com/product-category/washing-machines"],
         },
     },
-    "armco-ke": {
-        "meta": {"slug": "armco-ke", "name": "Armco Kenya", "base_url": "https://armcokenya.com"},
-        "leaf_to_urls": {
-            "audio": ["https://armcokenya.com/product-category/home-entertainment/soundbars-and-boom-boxes-kenya"],
-            "blenders": ["https://armcokenya.com/product-category/kitchen-appliances/blenders", "https://armcokenya.com/product-category/kitchen-appliances/food-processors", "https://armcokenya.com/product-category/kitchen-appliances/hand-mixers"],
-            "cooking": ["https://armcokenya.com/product-category/kitchen-appliances/microwaves", "https://armcokenya.com/product-category/kitchen-appliances/portable-cookers", "https://armcokenya.com/product-category/kitchen-appliances/table-top-cooker"],
-            "ironing-laundry": ["https://armcokenya.com/product-category/small-appliances/irons"],
-            "kettles": ["https://armcokenya.com/product-category/kitchen-appliances/kettles", "https://armcokenya.com/product-category/small-appliances/kettles"],
-            "refrigerators": ["https://armcokenya.com/product-category/large-appliances/chest-freezers", "https://armcokenya.com/product-category/large-appliances/refrigerators"],
-            "toasters": ["https://armcokenya.com/product-category/kitchen-appliances/toaster"],
-            "tvs": ["https://armcokenya.com/product-category/home-entertainment/televisions"],
-            "washers-dryers": ["https://armcokenya.com/product-category/large-appliances/dryer", "https://armcokenya.com/product-category/large-appliances/washing-machines"],
-        },
-    },
     # newmatic-ke moved to scrapers/merchants/newmatic.py (WC Store API path).
+    # armco-ke moved to scrapers/merchants/armco.py on 2026-12-26 (WC Store
+    # API path). The storefront was rebuilt on a Svelte frontend, so the
+    # HTML scraper had parsed nothing since 2026-09-29; WooCommerce is
+    # still the backend and /wp-json/wc/store/v1/products serves the full
+    # 479-product catalog. See that module's docstring and CONTEXT.md §8ay.
+    # solarshop-ke moved to scrapers/merchants/solarshop.py on 2026-12-26
+    # (WC Store API path). Every category page had been answering with
+    # Cloudflare's 522 origin-timeout interstitial; the Store API returns
+    # the same catalog as compact JSON. See that module's docstring.
     "nextbuy-ke": {
         "meta": {"slug": "nextbuy-ke", "name": "NextBuy Kenya", "base_url": "https://nextbuy.co.ke"},
         # TLS-fingerprint block on GHA IPs since 2026-11-18: every leaf now
@@ -480,6 +430,19 @@ WC_MERCHANTS: dict[str, dict] = {
     # Hotpoint, TCL Kenya, Ramtons, Dixons, Fivestar, Housewife's Paradise.
     # Not worth re-wiring if/when the site comes back — re-discover from
     # scratch then, since category URLs may well have changed too.
+    # fivestar-ke deprecated 2026-12-26: hosting account suspended, same
+    # shape as pixels-ke below. Every path on fivestar.co.ke — the apex,
+    # every product-category URL, and /wp-json — 302s to
+    # /cgi-sys/suspendedpage.cgi, which serves a real HTTP 200 whose body
+    # is cPanel's <title>Account Suspended</title> placeholder. That is
+    # what the `page1 zero cards (status 200, ...)` log line had been
+    # reporting on every leaf; confirmed failing 6/6 consecutive scheduled
+    # runs (2026-12-23 18:58 → 2026-12-26 05:50) and confirmed directly
+    # off a residential IP, so it is not an IP-reputation block and no
+    # client_type escalation applies. 252 listings; the phone / laptop /
+    # TV / fridge catalog is covered by Jumia, Kilimall, Phone Place,
+    # Avechi, Hotpoint and Dixons. Re-discover from scratch if the
+    # account ever comes back, since category URLs may change too.
     # pixels-ke deprecated 2026-11-17: hosting account suspended, not
     # bot-blocked. Every leaf (cameras/laptops/phones/tablets) has returned
     # a real HTTP 200 since the 2026-11-15 07:15 scheduled run (4/4

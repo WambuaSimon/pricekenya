@@ -111,3 +111,25 @@ def test_to_row_serialises_coverage_for_json():
         coverage=Coverage.PARKED,
     ).to_row()
     assert row["coverage"] == "parked"
+
+
+def test_merchant_moved_from_config_to_module_stays_active():
+    """Moving a merchant off the WooCommerce-config path must not park it.
+
+    armco-ke and solarshop-ke moved to scrapers/merchants/*.py (WC Store API)
+    on 2026-12-26 and were deleted from WC_MERCHANTS. classify() resolves
+    config entries first and bespoke modules second, so a half-done move
+    silently reclassifies a live merchant as DEPRECATED and the stale guard
+    then stops reporting it — the exact blind spot that let naivas-ke decay
+    for 100+ hours behind a green matrix.
+    """
+    assert classify("armco-ke") is Coverage.ACTIVE
+    assert classify("solarshop-ke") is Coverage.ACTIVE
+    assert needs_attention(classify("armco-ke"), True) is True
+
+
+def test_suspended_host_merchant_is_deprecated():
+    """fivestar-ke's host suspended the account on 2026-12-26; it was removed
+    from both the config and the CI matrix, so staleness is expected now."""
+    assert classify("fivestar-ke") is Coverage.DEPRECATED
+    assert needs_attention(classify("fivestar-ke"), True) is False
