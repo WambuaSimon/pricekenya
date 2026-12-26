@@ -889,6 +889,9 @@ every red leg in the newest run rather than trusting matrix color.
 ## 8au. Scheduled triage — eleventh consecutive pass, same eight legs, backlog now 25 PRs / 43 days (2026-12-11)
 
 Continuing the chain §8at (#136, 2026-12-09) started. No `DATABASE_URL` and
+## 8av. Scheduled triage — twelfth consecutive pass, same eight legs, backlog now 26 PRs / 49 days (2026-12-17)
+
+Continuing the chain §8au (#137, 2026-12-11) started. No `DATABASE_URL` and
 no general web egress in this environment (unchanged from every prior
 pass). Signal is entirely `gh run list --workflow=scrape.yml`, `gh api
 .../actions/jobs/<id>/logs`, and the `health` job's own DB-backed stdout.
@@ -961,6 +964,57 @@ ago; the gap is still widening, not holding steady.
 
 **Not a diagnosis gap, a merge gap — now in its tenth consecutive pass.**
 This is the tenth scheduled pass since §8ah (2026-11-11, #116) to
+Covered the last 4 completed scheduled runs (`49207505132` → `49904008386`,
+2026-12-14 03:45 → 2026-12-16 21:02 UTC). Pulled the actual log line for
+every red leg in the newest run rather than trusting matrix color.
+
+**All eight legs are unchanged from §8au — re-confirmed, not re-filed:**
+
+| Leg | This pass's signature (run `49904008386`, 2026-12-16 21:02) | Already covered by |
+|---|---|---|
+| `all-quickmart` | `curl_cffi.requests.exceptions.HTTPError: HTTP Error 403` on the session-bootstrap GET, wrapped in `tenacity.RetryError` | #115 |
+| `all-xiaomi` | `ScraperYieldTooLow: xiaomi-ke: yielded ZERO listings but had 110 on record`, still zero diagnostic output before it | #129 |
+| `all-mybigorder` | `RetryError[HTTPStatusError]` on every category (`mobile-phones-2nrkr`, `tablets-krf7b`, `phone-accessories-n24ys`, `laptops-vw5gf`, `televisions-u1yat`, `cameras-safbg`...) | #123 (+ #114) |
+| `wc-pixels-ke` | Every leaf logs `RetryError[ConnectError]` — up from the `<title>Website Suspended</title>` 200-with-body signature §8au recorded; the host is no longer answering at all, consistent with the hosting-suspension deprecation case getting worse, not better | #121 (deprecate) |
+| `wc-armco-ke` | Real HTTP 200, zero cards on every leaf. Body head is now `<html lang="en" class="theme-christmas" data-season-until="1798750800000">` — the merchant's seasonal theme swap changed the markup but it's still the same non-WooCommerce JS-build-tooling shell since §8u, no fixable `client_type` signature | #112 (diagnostic widen only; root cause still open) |
+| `wc-nextbuy-ke` | `RetryError[HTTPStatusError]` on the `phones` leg, 3 occurrences before the yield-too-low raise — matches PR #122's TLS-fingerprint signature, zero recurrence of the older selector-drift signature | #122 (+ #107/#113) |
+| `wc-fivestar-ke` | Mixed `RetryError[ReadTimeout]` and `RetryError[HTTPStatusError]` across leaves (`audio`, `blenders`, `cameras`...) — still inconclusive which one is primary | #109 (diagnostic widen, generic) |
+| `naivas-ke` | Matrix leg stays green (`scrape (all-naivas)`: success in all 4 runs this pass); only the `health` job's DB-backed table shows it stale | #127 (diagnostics-only; root cause still open) |
+
+`wc-jojabo-ke` stays resolved — green in all 4 runs checked this pass,
+consistent with §8au. #108/#111 remain stale duplicates of the
+already-merged #104; still not acted on.
+
+Spot-checked #107, #109, #112, #113, #114, #115, #121, #122, #123, #127,
+#129 — all still `mergeable_state: clean` / `mergeable: true` against
+current `main`.
+
+**Nothing new this pass.** No merchant crossed from "noise" to "confirmed
+broken" or vice versa. `wc-nairobilaptops-ke` failed exactly one of the 4
+runs checked (`49904008386` only, green immediately before) — noise, per
+the megatech-ke lesson (§8j). The `health` job's own BROKEN table (job
+`153848564816`, run `49904008386`) lists the same eight merchants §8au
+did, every stale-hours figure larger than six days ago:
+
+```
+BROKEN: 8 active merchant(s) stale > 30h
+  armco-ke       1874.6h STALE (29 listings)
+  nextbuy-ke     1743.5h STALE (78 listings)
+  mybigorder-ke  1071.2h STALE (237 listings)
+  quickmart-ke    985.5h STALE (553 listings)
+  pixels-ke       783.0h STALE (50 listings)
+  naivas-ke       735.0h STALE (214 listings)
+  xiaomi-ke       638.3h STALE (110 listings)
+  fivestar-ke     253.6h STALE (252 listings)
+```
+
+**The backlog, pulled fresh this pass:** 26 open PRs (`#107-#137`, minus
+the same handful of closed duplicates prior passes already named —
+#108/#111/#117/#125/#126/#128). Nothing has merged since #105 on
+2026-10-29 — **49 days, ~98 scheduled scrape runs.**
+
+**Still not a diagnosis gap, a merge gap — now in its twelfth consecutive
+pass.** This is the twelfth scheduled pass since §8ah (2026-11-11, #116) to
 independently re-derive the same root causes and find them already filed,
 correct, and unmerged. The fixes remain small (a one-line `client_type`
 change, or a diagnostic-only print) and individually `mergeable: true`,
@@ -1026,6 +1080,11 @@ the stale jojabo-ke duplicates. Repeating the standing note from
 §8ar-§8at: #109/#111/#112/#113/#114 all touch the same functions in
 `scrapers/common/woocommerce.py` and were opened separately against
 `main`, so merging one will likely require re-resolving the others.
+work through #107-#137 directly, including closing the stale jojabo-ke
+duplicates. Repeating the standing note from §8ar-§8au: #109/#111/#112/
+#113/#114 all touch the same functions in `scrapers/common/woocommerce.py`
+and were opened separately against `main`, so merging one will likely
+require re-resolving the others.
 
 No new fix PR opened this pass — every finding was already filed and
 unchanged. No scraper code changed, so `python3.13 -m pytest -q` (all
