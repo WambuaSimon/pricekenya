@@ -62,6 +62,20 @@ Use the **`scraper-triage`** skill. It holds the procedure and
 matter: fetch the site before theorising, and verify a fix by dry-running it
 rather than reasoning about it.
 
+## Running the triage agent
+
+`.github/workflows/triage.yml` needs one Claude credential, either:
+
+- `CLAUDE_CODE_OAUTH_TOKEN` — runs on an existing Claude Pro/Max
+  subscription rather than metered API credits. Generate with
+  `claude setup-token`, then `gh secret set CLAUDE_CODE_OAUTH_TOKEN`.
+- `ANTHROPIC_API_KEY` — metered per token. `gh secret set ANTHROPIC_API_KEY`.
+
+Prefer the subscription if there is one; the agent's cost profile is
+otherwise real (it reads CI logs and fetches merchant pages, so the
+context grows). `--model` in that workflow is the main cost lever if you
+go the metered route.
+
 ## Shipping a fix
 
 Label the PR `autofix` and include a TRIAGE block (`.github/TRIAGE.md`).
