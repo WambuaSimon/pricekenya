@@ -507,6 +507,106 @@ that corroboration is not a reason to re-file.
 
 `python3.13 -m pytest -q` — all tests pass, no code changed. `python3.13
 -m ruff check scrapers/ tests/` — clean. Docs-only change.
+## 8ax. Scheduled triage — jojabo-ke breaks with a new signature; the eight-leg backlog hits 53 days / 28 PRs (2026-12-21)
+
+Continuing the chain §8aw (#139, 2026-12-19) started. No `DATABASE_URL` and
+no general web egress in this environment — confirmed again this pass:
+`socket.gethostbyname_ex` fails even for `google.com`, and `WebFetch`
+returns `getaddrinfo ENOTFOUND` for any host outside this session's
+network allowlist, so DNS resolution from here cannot distinguish "domain
+is dead" from "this sandbox doesn't resolve it." Signal is `gh run list
+--workflow=scrape.yml`, `gh api .../actions/jobs/<id>/logs`, and the
+`health` job's own DB-backed stdout.
+
+**Housekeeping first, per the §8r process note.** `gh api
+repos/WambuaSimon/pricekenya/pulls?state=open` returned **28** open PRs
+(#107–#139, several numbers skipped), nothing merged since #105 on
+2026-10-29 — **53 days, roughly 106 scheduled runs**. Checked every PR
+touching a currently-failing merchant before diagnosing anything below.
+
+Covered the last 4 completed scheduled runs (`50447126049` →
+`50655783639`, 2026-12-19 05:08 → 2026-12-20 17:18 UTC) via per-job status,
+pulling the actual log line for each red leg rather than trusting matrix
+color.
+
+**Seven of eight known legs are unchanged from §8aw — re-confirmed, not re-filed:**
+
+| Leg | This pass's signature (run `50655783639`, 2026-12-20 17:18) | Already covered by |
+|---|---|---|
+| `all-quickmart` | `tenacity.RetryError: RetryError[<Future ... raised HTTPError>]` on the session-bootstrap GET | #115 |
+| `all-xiaomi` | `ScraperYieldTooLow: xiaomi-ke: yielded ZERO listings but had 110 on record`, no diagnostic print before it | #129 |
+| `all-mybigorder` | `RetryError[HTTPStatusError]` on every category (`mobile-phones-2nrkr`, `tablets-krf7b`, `phone-accessories-n24ys`, `laptops-vw5gf`, `televisions-u1yat`, `cameras-safbg`, `audio--video-devices-j36yo`, `cooking-appliances-chk77`, `large-appliances-txwkq`, `small-appliances-zf9qd`) | #123 (+ #114) |
+| `wc-pixels-ke` | Every leaf logs `RetryError[ConnectError]` — hosting still not back | #121 (deprecate) |
+| `wc-armco-ke` | Real HTTP 200, zero cards on every leaf. Body head still `<!doctype html> <html lang="en" class="theme-christmas" data-season-until="1798750800000">` — same non-WooCommerce JS-build-tooling shell since §8u | #112 (diagnostic widen only; root cause still open) |
+| `wc-nextbuy-ke` | `ScraperYieldTooLow` + `RetryError[HTTPStatusError]` on the `phones` leg — matches #122's TLS-fingerprint signature | #122 (+ #107/#113) |
+| `wc-fivestar-ke` | `[wc] fivestar-ke/<leaf> page1 zero cards (status 200, ...)` across `tvs`, `washers-dryers` and others | #109 (diagnostic widen, generic) |
+
+`naivas-ke` is still DB-stale (827.3h per the `health` job) with a green
+matrix leg, unchanged from #127's diagnosis.
+
+**New this pass: `wc-jojabo-ke`, with a signature neither open PR on it targets.**
+
+jojabo-ke was reported green/resolved in §8aw (4/4 runs through
+`50352280547`, 2026-12-18 17:42) — `client_type: "cffi"` (landed in #104,
+2026-10-29) had been holding since the `HTTPError`-on-cffi escalation
+PRs #108 and #111 were filed against it in early November. It then failed
+in all 4 runs checked this pass (`50447126049` → `50655783639`,
+2026-12-19 05:08 → 2026-12-20 17:18), with a **new** signature on every
+leaf, e.g. (job `156307518661`, run `50655783639`):
+
+```
+[wc] jojabo-ke/audio page1 GET failed: RetryError: RetryError[<Future ... raised DNSError>]
+[wc] jojabo-ke/phones page1 GET failed: RetryError: RetryError[<Future ... raised DNSError>]
+ScraperYieldTooLow: jojabo-ke: yielded ZERO listings but had 82 on record.
+```
+
+`DNSError` on every leaf, every run, is a different failure class from
+either open jojabo-ke PR: #108/#111 both target `HTTPError` (a real HTTP
+response under cffi's Chrome TLS impersonation), which has not recurred
+once in this window. A `DNSError` from the GitHub Actions runner's own
+resolver — a normal-internet-access environment, not this sandbox — means
+GHA itself could not resolve `jojabotechnologies.co.ke` to an IP at all,
+which is the signature this task's own playbook treats as "domain may be
+gone," not a bot-mitigation escalation.
+
+**Could not complete the mandated verification step.** The playbook calls
+for `dig +short jojabotechnologies.co.ke @8.8.8.8` and `@1.1.1.1` before
+concluding a dead domain. Every DNS/web path available in this environment
+is blocked for any host outside its allowlist — confirmed on a
+known-live control (`google.com` itself fails to resolve here), so a
+failure to resolve `jojabotechnologies.co.ke` from this sandbox would
+prove nothing either way. **Not deprecating on this evidence.** The GHA
+runner's own 4/4 `DNSError`s are suggestive — GHA has ordinary internet
+access and a DNS failure there is not the IP-reputation/TLS-fingerprint
+pattern `client_type` fixes — but this task's own brief is explicit that
+dig-confirmed NXDOMAIN is the bar, and that bar isn't met from here.
+
+**Recommend:** whoever next runs this triage with real DNS/web egress (or
+the operator directly) run `dig +short jojabotechnologies.co.ke @8.8.8.8`
+and `@1.1.1.1`. NXDOMAIN at both → deprecate per the established playbook
+(remove from `scrape.yml`, `wc_merchants.py`, close #108/#111 as moot).
+Anything else (resolves fine) → this is a new, unprecedented signature for
+this codebase and needs fresh diagnosis, not a guess. No merchant code
+change shipped this pass — flipping `client_type` again would not address
+a DNS resolution failure, and deprecating without the dig confirmation is
+exactly the "respond to evidence nobody re-verified" mistake this task's
+brief warns against (the megatech-ke revert, 2026-08-21).
+
+**The backlog is now the dominant finding, not any single merchant.** 28
+PRs (#107–#139) span 2026-10-31 to 2026-12-19, every one evidence-backed,
+none merged since #105 landed on 2026-10-29 — 53 days and counting. Six of
+this pass's seven corroborated legs already have a correct fix or
+diagnostic sitting on an open branch; the eighth (jojabo-ke) needs one
+dig command this environment cannot run. Opening a 29th PR to restate any
+of this would just add to the pile — **recommend an operator work through
+the open-PR queue** (starting with the diagnostic-only PRs #107/#109/#112/
+#113/#114/#127, which have no behavior change and are safe to merge
+immediately) before the next scheduled pass, or this cycle repeats
+indefinitely.
+
+`python3 -m pytest -q` — all tests pass (exit 0). `python3 -m ruff check
+scrapers/ tests/` — clean. No code changed this pass; this is a docs-only
+write-up.
 
 **Cross-check against the deprecation list.** No already-deprecated
 merchant (7 Shopify, techonline-ke, zuka-ke, finetech-ke, overtech-ke,
