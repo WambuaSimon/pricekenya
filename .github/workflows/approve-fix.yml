@@ -147,8 +147,30 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # An approval can sit here for hours, and the PR may be merged or closed
+      # by hand in the meantime — that happened on the gate's first live run
+      # (#144, merged manually at 13:56 while this job was still waiting).
+      # Approving an orphaned request would otherwise try to merge an
+      # already-merged PR and fail for a reason that has nothing to do with
+      # the fix.
+      - name: Skip if already resolved
+        id: state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.summary.outputs.pr }}
+        run: |
+          set -euo pipefail
+          STATE=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" -q .state --json state)
+          echo "state: $STATE"
+          if [ "$STATE" != "OPEN" ]; then
+            echo "resolved=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::PR #$PR is already $STATE — nothing to do."
+          else
+            echo "resolved=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Refuse self-modifying PRs
-        if: needs.summary.outputs.blocked == 'true'
+        if: steps.state.outputs.resolved != 'true' && needs.summary.outputs.blocked == 'true'
         run: |
           echo "::error::This PR edits the approval gate or agent permissions. Merge it manually."
           exit 1
@@ -163,6 +185,7 @@ jobs:
       # its own credentials, so its pushes do trigger CI. This step only
       # reports the state it cannot fix.
       - name: Check merge readiness
+        if: steps.state.outputs.resolved != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.summary.outputs.pr }}
@@ -185,6 +208,7 @@ jobs:
           esac
 
       - name: Wait for required checks
+        if: steps.state.outputs.resolved != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.summary.outputs.pr }}
@@ -208,6 +232,7 @@ jobs:
           exit 1
 
       - name: Merge
+        if: steps.state.outputs.resolved != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.summary.outputs.pr }}
@@ -224,10 +249,13 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           PR: ${{ needs.summary.outputs.pr }}
           OUTCOME: ${{ job.status }}
+          RESOLVED: ${{ steps.state.outputs.resolved }}
         run: |
           set -euo pipefail
           [ -n "${TELEGRAM_BOT_TOKEN:-}" ] || exit 0
-          if [ "$OUTCOME" = "success" ]; then
+          if [ "${RESOLVED}" = "true" ]; then
+            MSG="ℹ️ PR #${PR} was already closed or merged before approval — gate took no action."
+          elif [ "$OUTCOME" = "success" ]; then
             MSG="✅ PR #${PR} merged. The next scheduled scrape will exercise it."
           else
             MSG="❌ PR #${PR} approved but did NOT merge (${OUTCOME}). See the run log."
