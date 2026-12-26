@@ -1,0 +1,239 @@
+name: Approve scraper fix
+
+# Turns an agent-authored fix PR into a one-tap decision.
+#
+# The problem this solves is not diagnosis — the scheduled triage agent was
+# already correct and on time. It is that 31 evidence-backed PRs (#107-#141)
+# sat unmerged for 53 days because there was no way to say yes to one from a
+# phone. Telegram could only report failures, never accept an answer.
+#
+# Flow:
+#   1. label a PR `autofix`  (the agent does this, or you do)
+#   2. `summary` posts a decision-ready brief to Telegram + a link to this run
+#   3. `apply` targets the `scraper-fixes` environment, which has you as a
+#      required reviewer — so GitHub pauses here and pushes to your phone
+#   4. you tap Approve in the GitHub mobile app; `apply` then merges
+#
+# Nothing merges without that tap. The environment is the whole gate; this
+# file deliberately contains no auto-merge path.
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "PR number to put through the approval gate"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+
+# One gate per PR. Never cancel: a cancelled run loses a pending approval.
+concurrency:
+  group: approve-fix-${{ github.event.inputs.pr || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  summary:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.label.name == 'autofix'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      pr: ${{ steps.facts.outputs.pr }}
+      blocked: ${{ steps.guard.outputs.blocked }}
+    steps:
+      - name: Resolve PR facts
+        id: facts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.inputs.pr || github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          echo "pr=${PR}" >> "$GITHUB_OUTPUT"
+          gh pr view "$PR" --repo "$GITHUB_REPOSITORY" \
+            --json number,title,body,files,additions,deletions,headRefName,url,statusCheckRollup \
+            > /tmp/pr.json
+          jq -r '.files[].path' /tmp/pr.json > /tmp/files.txt
+          echo "Files in this PR:"; cat /tmp/files.txt
+
+      # An approval gate that can be used to rewrite the approval gate is not
+      # a gate. Scraper fixes legitimately touch scrape.yml (matrix entries,
+      # the chromium list), so .github/ as a whole cannot be forbidden — but
+      # this workflow and the agent's own permission config are off limits.
+      - name: Guard self-modification
+        id: guard
+        run: |
+          set -euo pipefail
+          if grep -qE '^(\.github/workflows/approve-fix\.yml|\.claude/settings\.json|\.claude/settings\.local\.json)$' /tmp/files.txt; then
+            echo "blocked=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::PR touches the approval gate or agent permissions — merge this one by hand."
+          else
+            echo "blocked=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The brief is only useful if it answers "should I say yes" without
+      # opening anything. A prose PR body cannot do that on a phone, so the
+      # agent is asked to emit a TRIAGE block (see .github/TRIAGE.md) and this
+      # step prefers it, falling back to the body head when absent.
+      - name: Build brief
+        id: brief
+        run: |
+          set -euo pipefail
+          jq -r '.body // ""' /tmp/pr.json > /tmp/body.md
+          awk '/<!-- *TRIAGE/{f=1; next} /-->/{f=0} f' /tmp/body.md \
+            | sed '/^[[:space:]]*$/d' > /tmp/brief.txt
+          if [ ! -s /tmp/brief.txt ]; then
+            echo "(no TRIAGE block — first lines of the PR body)" > /tmp/brief.txt
+            grep -vE '^[[:space:]]*$' /tmp/body.md | grep -vE '^#{1,6} ' \
+              | head -4 | cut -c1-160 >> /tmp/brief.txt
+          fi
+          head -c 1200 /tmp/brief.txt > /tmp/brief.trim && mv /tmp/brief.trim /tmp/brief.txt
+          cat /tmp/brief.txt
+
+      - name: Post brief to Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BLOCKED: ${{ steps.guard.outputs.blocked }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+            echo "Telegram secrets not configured — skipping."; exit 0
+          fi
+          # jq builds the payload so a PR title with quotes, emoji or newlines
+          # cannot break it.
+          TEXT=$(jq -r \
+            --arg run "$RUN_URL" \
+            --arg blocked "$BLOCKED" \
+            --rawfile brief /tmp/brief.txt '
+            def checks:
+              (.statusCheckRollup // []) | map(.conclusion // .state) as $c
+              | if ($c | length) == 0 then "no checks yet"
+                elif ($c | all(. == "SUCCESS")) then "CI green"
+                elif ($c | any(. == "FAILURE" or . == "ERROR")) then "CI FAILING"
+                else "CI running" end;
+            "🔧 Scraper fix awaiting your go-ahead\n\n"
+            + "#\(.number) \(.title)\n\n"
+            + ($brief | rtrimstr("\n"))
+            + "\n\nFiles: \(.files | length)  (+\(.additions)/-\(.deletions))   \(checks)\n"
+            + "PR: \(.url)\n"
+            + (if $blocked == "true"
+               then "⛔ Touches the approval gate itself — approve will refuse. Merge by hand."
+               else "👉 Approve: \($run)" end)
+          ' /tmp/pr.json)
+          jq -n --arg chat "$TELEGRAM_CHAT_ID" --arg text "$TEXT" \
+            '{chat_id: $chat, text: $text, disable_web_page_preview: true}' \
+            > /tmp/payload.json
+          curl -sS -X POST \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            -H 'Content-Type: application/json' \
+            --data @/tmp/payload.json > /tmp/tg.json
+          grep -q '"ok":true' /tmp/tg.json || { cat /tmp/tg.json; exit 1; }
+          echo "Brief sent."
+
+  apply:
+    needs: summary
+    # The gate. `scraper-fixes` has WambuaSimon as a required reviewer, so
+    # this job does not start until that approval lands — GitHub notifies the
+    # mobile app and records who approved it.
+    environment: scraper-fixes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse self-modifying PRs
+        if: needs.summary.outputs.blocked == 'true'
+        run: |
+          echo "::error::This PR edits the approval gate or agent permissions. Merge it manually."
+          exit 1
+
+      # Deliberately does NOT call `gh pr update-branch`. main is protected
+      # with strict status checks, and a branch updated by GITHUB_TOKEN does
+      # not re-trigger ci.yml — events raised by that token never start new
+      # workflow runs. The required `test` check would therefore never appear
+      # on the new head and this job would sit here until it timed out.
+      #
+      # Keeping the branch current is the author's job: the agent pushes with
+      # its own credentials, so its pushes do trigger CI. This step only
+      # reports the state it cannot fix.
+      - name: Check merge readiness
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.summary.outputs.pr }}
+        run: |
+          set -euo pipefail
+          STATE=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" -q .mergeStateStatus --json mergeStateStatus)
+          echo "mergeStateStatus: $STATE"
+          case "$STATE" in
+            BEHIND)
+              echo "::error::Branch is behind main and strict checks are on. Run 'gh pr update-branch $PR' from an account whose pushes trigger CI, then re-label."
+              exit 1 ;;
+            DIRTY)
+              echo "::error::PR has merge conflicts with main. Rebase it, then re-label."
+              exit 1 ;;
+            BLOCKED)
+              # Also covers required_conversation_resolution: an unresolved
+              # review thread blocks merge on this repo.
+              echo "::notice::State BLOCKED — usually checks still pending, or an unresolved review conversation. Continuing to the check wait."
+              ;;
+          esac
+
+      - name: Wait for required checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.summary.outputs.pr }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 40); do
+            STATE=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" \
+              --json statusCheckRollup \
+              -q '[.statusCheckRollup[]? | .conclusion // .state] | join(",")')
+            echo "attempt $i — checks: ${STATE:-<none>}"
+            case "$STATE" in
+              *FAILURE*|*ERROR*|*CANCELLED*|*TIMED_OUT*)
+                echo "::error::CI is red on this PR — refusing to merge."; exit 1 ;;
+            esac
+            if [ -n "$STATE" ] && ! echo "$STATE" | grep -qE 'PENDING|IN_PROGRESS|QUEUED|EXPECTED'; then
+              echo "Checks complete and green."; exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::Timed out waiting for checks. If the head commit has no checks at all, it was probably pushed by GITHUB_TOKEN — see the note on the readiness step."
+          exit 1
+
+      - name: Merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.summary.outputs.pr }}
+        run: |
+          set -euo pipefail
+          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
+            --body "Merged via the \`scraper-fixes\` approval gate (run ${{ github.run_id }})."
+
+      - name: Confirm on Telegram
+        if: always()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PR: ${{ needs.summary.outputs.pr }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          [ -n "${TELEGRAM_BOT_TOKEN:-}" ] || exit 0
+          if [ "$OUTCOME" = "success" ]; then
+            MSG="✅ PR #${PR} merged. The next scheduled scrape will exercise it."
+          else
+            MSG="❌ PR #${PR} approved but did NOT merge (${OUTCOME}). See the run log."
+          fi
+          jq -n --arg chat "$TELEGRAM_CHAT_ID" --arg text "$MSG" \
+            '{chat_id: $chat, text: $text, disable_web_page_preview: true}' > /tmp/p2.json
+          curl -sS -X POST \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            -H 'Content-Type: application/json' --data @/tmp/p2.json > /dev/null
