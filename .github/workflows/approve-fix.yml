@@ -153,13 +153,36 @@ jobs:
           echo "::error::This PR edits the approval gate or agent permissions. Merge it manually."
           exit 1
 
-      - name: Bring branch up to date
+      # Deliberately does NOT call `gh pr update-branch`. main is protected
+      # with strict status checks, and a branch updated by GITHUB_TOKEN does
+      # not re-trigger ci.yml — events raised by that token never start new
+      # workflow runs. The required `test` check would therefore never appear
+      # on the new head and this job would sit here until it timed out.
+      #
+      # Keeping the branch current is the author's job: the agent pushes with
+      # its own credentials, so its pushes do trigger CI. This step only
+      # reports the state it cannot fix.
+      - name: Check merge readiness
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.summary.outputs.pr }}
-        # main is protected with strict status checks, so a PR behind main
-        # cannot merge. This is a no-op when already current.
-        run: gh pr update-branch "$PR" --repo "$GITHUB_REPOSITORY" || true
+        run: |
+          set -euo pipefail
+          STATE=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" -q .mergeStateStatus --json mergeStateStatus)
+          echo "mergeStateStatus: $STATE"
+          case "$STATE" in
+            BEHIND)
+              echo "::error::Branch is behind main and strict checks are on. Run 'gh pr update-branch $PR' from an account whose pushes trigger CI, then re-label."
+              exit 1 ;;
+            DIRTY)
+              echo "::error::PR has merge conflicts with main. Rebase it, then re-label."
+              exit 1 ;;
+            BLOCKED)
+              # Also covers required_conversation_resolution: an unresolved
+              # review thread blocks merge on this repo.
+              echo "::notice::State BLOCKED — usually checks still pending, or an unresolved review conversation. Continuing to the check wait."
+              ;;
+          esac
 
       - name: Wait for required checks
         env:
@@ -167,21 +190,22 @@ jobs:
           PR: ${{ needs.summary.outputs.pr }}
         run: |
           set -euo pipefail
-          for _ in $(seq 1 40); do
+          for i in $(seq 1 40); do
             STATE=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" \
               --json statusCheckRollup \
-              -q '[.statusCheckRollup[]?.conclusion // .statusCheckRollup[]?.state] | join(",")')
-            echo "checks: ${STATE:-<none>}"
+              -q '[.statusCheckRollup[]? | .conclusion // .state] | join(",")')
+            echo "attempt $i — checks: ${STATE:-<none>}"
             case "$STATE" in
-              *FAILURE*|*ERROR*|*CANCELLED*)
-                echo "::error::CI is red on this PR — not merging."; exit 1 ;;
+              *FAILURE*|*ERROR*|*CANCELLED*|*TIMED_OUT*)
+                echo "::error::CI is red on this PR — refusing to merge."; exit 1 ;;
             esac
             if [ -n "$STATE" ] && ! echo "$STATE" | grep -qE 'PENDING|IN_PROGRESS|QUEUED|EXPECTED'; then
-              echo "Checks complete."; exit 0
+              echo "Checks complete and green."; exit 0
             fi
             sleep 30
           done
-          echo "::error::Timed out waiting for checks."; exit 1
+          echo "::error::Timed out waiting for checks. If the head commit has no checks at all, it was probably pushed by GITHUB_TOKEN — see the note on the readiness step."
+          exit 1
 
       - name: Merge
         env:
