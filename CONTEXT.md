@@ -109,6 +109,243 @@ Two things this move does NOT do, both deliberate:
     `scrapers/config/wc_merchants.py`, which explain the same escalations
     and fixes inline and remain public.
 
+### 8ah. Stale-merchant triage (2026-11-11) — the backlog, not the merchants, is the finding
+
+No DB access this pass (no `DATABASE_URL`), so signal came entirely from the
+`scrape.yml` matrix on GitHub Actions, per the `MIN_PRIOR_LISTINGS_FOR_CHECK`
+floor change recorded in the pre-2026-10-26 operations log (git history only
+now — see §8 above for why that log stopped being committed). Covered the
+last 4 completed scheduled runs, 2026-11-09 06:23 → 2026-11-10 19:42 UTC.
+
+**Numbered 8ah, not 8k.** The task that kicked off this pass assumed
+`CONTEXT.md`'s own lettering stopped at §8j, which is true for this file —
+but the *log* didn't stop there, it just stopped being committed here.
+`OPERATIONS.md`'s git history (last tracked at commit `91fa5f1~1`) already
+used §8k through §8ag before the 2026-10-26 untracking. Picking "8k" again
+in this file would collide with that history for anyone who goes looking.
+Continuing from §8ag instead.
+
+**Five legs failed in all 4 runs: `all-quickmart`, `all-mybigorder`,
+`wc-jojabo-ke`, `wc-armco-ke`, `wc-nextbuy-ke`.** Every one of them already
+has an open, clean, mergeable PR against it — #106/#108/#111 (jojabo-ke),
+#112 (armco-ke), #107/#113 (nextbuy-ke), #110/#114 (mybigorder-ke), #115
+(quickmart-ke). Pulled the freshest job log for each this pass and
+confirmed, leg by leg, that the failure signature is byte-for-byte what
+those PRs already document — no new breakage, nothing re-diagnosed, no new
+PR opened. (Three legs — `techstore-ke`, `newmatic-ke`, `solarstore-ke` —
+failed once each in this 4-run window with green runs on both sides; per
+the standing megatech-ke lesson, a single red run with no second data point
+is noise, not a pattern, and gets no action.)
+
+**The actual problem is that nothing has merged since PR #105 (2026-10-29).**
+Ten PRs are open, all `mergeable_state: clean`, oldest from 2026-10-31. That
+is the same unmerged-backlog failure mode §8r first flagged in 2026-09-21 —
+each pass keeps correctly declining to guess a fix, correctly adding a
+diagnostic instead, and then nobody ships the diagnostic, so the next pass
+reads the same inconclusive log a week later. Two pairs in the current
+backlog are near-duplicates of each other (jojabo-ke: #106 and #108 propose
+the identical escalation off two separate triage passes; mybigorder-ke: #110
+and #114 add the same class of diagnostic at different snippet sizes) —
+a symptom of the same root problem, not a new one.
+
+**Recommended merge order, not a re-diagnosis:** the diagnostic-only PRs
+first (#109, #111, #112, one of #107/#113, one of #110/#114) so the next
+scheduled run actually produces the evidence the open question needs,
+*then* the two live escalations that already have solid repeated-pattern
+evidence behind them (#115 quickmart-ke, confirmed on 6 runs; and whichever
+of #106/#108 survives for jojabo-ke) — in that order, so an escalation isn't
+landing on top of a diagnostic rewrite it would otherwise conflict with.
+`wc-armco-ke` and `wc-nextbuy-ke` still don't have a fixable signature yet
+(no TLS-fingerprint or JS-challenge match for armco-ke's non-WooCommerce
+shell; nextbuy-ke's price markup still isn't visible in the captured
+snippet) — both correctly stay diagnostic-only until the widened snippets
+actually ship and come back with something to act on.
+## 8ai. Scheduled triage (2026-11-13) — the backlog, not diagnosis, is the problem
+
+No `DATABASE_URL` in this environment; signal came entirely from the
+`scrape.yml` matrix on GitHub Actions, covering the 4 most recent
+scheduled runs (2026-11-11 06:14 → 2026-11-12 20:38 UTC).
+
+Six legs failed in all 4 runs: `all-quickmart`, `all-mybigorder`,
+`wc-jojabo-ke`, `techstore-ke`, `wc-armco-ke`, `wc-nextbuy-ke`.
+
+**Four of six were already covered by open PRs from prior triage
+passes.** Re-verified each against this pass's fresher CI evidence and
+found nothing changed: `wc-jojabo-ke` (cffi → playwright-stealth
+escalation, #106/#108 — closed #106 as a duplicate, kept #108),
+`all-quickmart` (same escalation, #115), `all-mybigorder` (zero-card
+diagnostic, #110/#114 — closed #110 as a duplicate, kept #114).
+`wc-armco-ke` and `wc-nextbuy-ke` remain genuinely inconclusive — neither
+matches a known fixable signature, and diagnostics for both have already
+been widened by #107/#109/#112/#113. Not re-diagnosed.
+
+**Two were genuinely new.** `techstore-ke` failed for the first time ever
+(unmodified since 2026-09-09) starting between 2026-11-08 17:55 and
+2026-11-09 06:23 — the same cffi-escalation signature jojabo-ke and
+quickmart-ke each hit the same week. Fixed in #118.
+
+**Process miss worth naming plainly.** This pass initially re-diagnosed
+and opened a PR for `jojabo-ke` *before* checking the existing PR
+backlog, duplicating #106/#108 a third time (#117, closed once the
+backlog check caught it). Check `list_pull_requests(state=open)` before
+diagnosing anything, not after — the §8r process note already said this;
+this pass is a fresh example of what skipping it costs.
+
+**The real finding is throughput, not diagnosis.** Nothing has merged
+since #105 (2026-10-29) — over two weeks and 70+ scheduled runs ago. #116
+(2026-11-11) already flagged this exact backlog and recommended a merge
+order; it is itself still unmerged. Every open PR reports `pytest`/`ruff`
+clean and `mergeable_state: clean` against `main`. Recommended order,
+unchanged from #116: diagnostics-only first (#107, and one of
+#109/#112/#113 — these three overlap and may conflict with each other),
+then the live escalations (#108, #115, #118).
+
+No merchant-specific signatures or body-head markup recorded here — see
+the individual PR descriptions linked above for the CI evidence, per
+this section's own rationale for keeping that detail out of a committed,
+aggregated log.
+
+Verification: `python3.13 -m pytest -q` (all pass) and `python3.13 -m
+ruff check scrapers/ tests/` (clean), run before this pass's changes.
+## 8aj. Scheduled triage — no new breakage, backlog now eleven PRs deep (2026-11-15)
+
+No DB access this pass (no `DATABASE_URL`), so signal came from the
+`scrape.yml` matrix on GitHub Actions. Covered the last 4 completed
+scheduled runs (`43380542098` → `43624036661`, 2026-11-13 06:42 →
+2026-11-14 17:59 UTC) via per-job status, cross-checked against a further
+4 runs back to 2026-11-11 06:14 to separate persistent breaks from noise.
+
+**Housekeeping first, per the standing process note.** `gh api
+repos/WambuaSimon/pricekenya/pulls?state=open` returned **eleven** open
+PRs (#107-#109, #111-#116, #118-#119), none merged since #105 (merged
+2026-10-29) — 17 days and roughly 34 scheduled runs with nothing landing.
+
+Five legs failed in every run checked this window: `all-quickmart`,
+`all-mybigorder`, `wc-jojabo-ke`, `wc-armco-ke`, `wc-nextbuy-ke`. **Every
+one already has an open, clean, mergeable PR against it**
+(#115 quickmart-ke, #110/#114 mybigorder-ke, #108/#111 jojabo-ke, #112
+armco-ke, #107/#113 nextbuy-ke). Pulled the freshest job log for each and
+confirmed the failure signature matches what those PRs already document,
+byte for byte — nextbuy-ke's widened diagnostic (merged earlier as part of
+PR #80) now reports `anchor=True price=False title=True` on every attempt,
+confirming the card's price node is the one piece of markup that no longer
+matches any of `_extract_product`'s known `.price` selectors on nextbuy's
+custom theme — but the captured snippet still cuts off before the price
+markup itself, which is exactly what open PR #113 (800 → 4000 chars) would
+fix. No new PR opened for any of the five — would just be a twelfth
+corroboration of diagnoses already settled.
+
+**New this pass: a fix PR's own premise may have expired.** `techstore-ke`
+failed 4/4 runs through 2026-11-12 (the evidence behind PR #118, opened
+2026-11-13, proposing `client_type: "playwright-stealth"`), then came back
+green on every one of the 3 scheduled runs since — **without PR #118
+merging**. Confirmed `main` is still at #105 and `scrapers/merchants/
+techstore.py` is unchanged; pulled the first green run's job log
+(`43380542098`) directly and it's a clean exit, no diagnostics, not a
+masked failure. This is the inverse of the megatech-ke lesson (§8j): there
+the risk was reverting a fix that had already stuck; here the risk is
+merging a fix for a break that may have resolved on its own before the fix
+ever shipped. Not closing or editing #118 — flagging it here for whoever
+reviews it to re-run the matrix check before merging, since 3 clean runs
+on the unpatched client is itself evidence worth weighing.
+
+Two single-run blips, not acted on per the megatech-ke lesson: `pixels-ke`
+(new — every leaf returned a real HTTP 200 whose body is a host-level
+"Website Suspended" placeholder page, not a theme or a challenge shell; one
+run of evidence only, but if this recurs next pass it reads as the same
+class of call made for hisense-kenya-ke in #105 — a real response with
+nothing to scrape, not a `client_type` problem); `phonesstore-ke` (new —
+`RetryError[HTTPError]` on `cffi`, the same escalation-class signature
+several other merchants already outgrew on cffi, but one run against 919
+listings on record isn't enough to act on yet).
+
+**The backlog, not the merchants, is still the finding.** Eleven PRs open,
+oldest from 2026-10-31 (15 days), spanning diagnostics-only changes,
+two live fixes, and three write-ups including this one's two predecessors
+(#116 §8ah, #119 §8ai). Recommended order for whoever merges next: land
+the diagnostic-only PRs first (#109, #111, #112, and one of #107/#113),
+then re-verify current CI before merging the live fixes (#108 jojabo-ke,
+#115 quickmart-ke, and #118 techstore-ke specifically, given the finding
+above), then land #116/#119/this write-up for the record.
+## 8ak. Scheduled triage — pixels-ke's single-run blip recurs, backlog now twelve PRs deep (2026-11-17)
+
+No DB access this pass (no `DATABASE_URL`), so signal came from the
+`scrape.yml` matrix on GitHub Actions. Covered the last 4 completed
+scheduled runs (`43685526442` → `43965574920`, 2026-11-15 06:27 →
+2026-11-16 21:59 UTC).
+
+**Housekeeping first, per the standing process note.** Twelve PRs open
+(#107-#109, #111-#116, #118-#120), none merged since #105 (2026-10-29) —
+19 days and roughly 38 scheduled runs with nothing landing. #106, #110 and
+#117 (earlier jojabo-ke/mybigorder-ke attempts) are closed unmerged,
+superseded by later PRs in the same backlog.
+
+Six legs failed in every run checked this window: `all-quickmart`,
+`all-mybigorder`, `wc-jojabo-ke`, `wc-pixels-ke`, `wc-armco-ke`,
+`wc-nextbuy-ke`. The `health` job also failed in all 4 runs — not an
+independent bug, it's the DB-driven stale guard (§8ag's `tclke-ke` fix)
+correctly reporting that these same six legs are stale past 30h; `python
+-m scripts.scrape_health` output on run `43965574920` lists exactly these
+six as `active ... STALE` (armco-ke 1155.6h, nextbuy-ke 1024.5h, jojabo-ke
+497.2h, mybigorder-ke 352.2h, quickmart-ke 266.5h, pixels-ke 64.0h).
+
+Five of the six already have an open, clean PR against them
+(#115 quickmart-ke, #114/#110 mybigorder-ke, #108/#111 jojabo-ke, #112
+armco-ke, #107/#113 nextbuy-ke), and the freshest job log for each matches
+what those PRs already document. No new PR opened for any of the five —
+same call §8aj made, would just be a thirteenth corroboration of
+diagnoses already settled.
+
+**pixels-ke crosses from blip to break.** §8aj (2026-11-15) flagged this
+as a single-run blip — one `wc` leaf returning a real HTTP 200 whose body
+is a host-level "Website Suspended" placeholder, not a theme or challenge
+shell — and explicitly deferred acting on it: "if this recurs next pass it
+reads as the same class of call made for hisense-kenya-ke... a real
+response with nothing to scrape, not a `client_type` problem." Checked all
+4 runs this pass (`43685526442`, `43748928513`, `43816605238`,
+`43965574920`, spanning 2026-11-15 06:27 → 2026-11-16 21:59 UTC): identical
+signature on every category, every run —
+`[wc] pixels-ke/<leaf> page1 zero cards (status 200, body head: '<!DOCTYPE
+html>... <title>Website Suspended</title> ...')`. Unchanged for 2+ days
+across 4 consecutive scheduled runs. **Deprecated** (PR opens alongside
+this write-up) — removed from `scrapers/config/wc_merchants.py` and the
+`scrape.yml` matrix, dated comment left at both sites. 50 listings;
+phone/laptop/tablet/camera catalog already covered by Jumia / Kilimall /
+Phone Place / Avechi.
+
+**techstore-ke's recovery (flagged in §8aj) still holds.** Not in this
+pass's failure list on any of the 4 runs; `scrape_health` output on
+`43965574920` shows it fresh at 0.2h, not stale. PR #118 (escalate
+`client_type` to `playwright-stealth`) is still open and still unmerged —
+flagging again, as §8aj did, for whoever reviews it to re-run the matrix
+check before merging, since this is now 2+ pay periods of clean runs on
+the unpatched client.
+
+**The backlog, not the merchants, is still the finding.** Twelve PRs open
+before this pass (thirteen counting this one), oldest (#107) from
+2026-10-31 (17 days), and nothing has merged in 19 days. Recommended order
+for whoever merges next is unchanged from §8aj: diagnostic-only PRs first
+(#109, #111, #112, one of #107/#113), re-verify current CI, then the live
+fixes (#108 jojabo-ke, #115 quickmart-ke, #118 techstore-ke — re-check
+techstore-ke's premise first per above), then the write-up PRs.
+
+**Cross-check against the deprecation list.** No already-deprecated
+merchant (7 Shopify, techonline-ke, zuka-ke, finetech-ke, overtech-ke,
+nairobitvshop-ke, tclke-ke, smartdevices-ke, eamobitech-ke, audiocom-ke,
+hisense-kenya-ke, sollatek-ke's stray row) produced any signal in this
+window.
+
+**Verification.** Docs-only change — no scraper or workflow code touched.
+`python3.13 -m pytest -q` (644 tests, all pass) and `python3.13 -m ruff
+check scrapers/ tests/` (clean), both run against unmodified `main` before
+this write-up.
+window. `wc-nairobilaptops-ke` failed once (one of the 4 runs checked) and
+passed the other 3 — a blip, not acted on, per the megatech-ke lesson
+(§8j).
+
+**Verification.** `python3.13 -m pytest -q` (all tests pass) and `python3.13
+-m ruff check scrapers/ tests/` (clean), both run after the pixels-ke
+removal in this same change.
 ## 8al. Scheduled triage — two stale diagnoses flipped to a shared TLS-fingerprint signature, backlog now fourteen PRs deep (2026-11-19)
 
 No `DATABASE_URL` in this environment; signal came entirely from the
