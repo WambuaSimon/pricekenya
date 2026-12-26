@@ -277,6 +277,18 @@ async def fetch_woocommerce_category(
                 # site that switched card markup shows up as a readable
                 # signature instead of a bare ScraperYieldTooLow with no clue
                 # why.
+                #
+                # 800 chars (the first widening, §8z) still wasn't enough:
+                # nextbuy-ke has logged anchor=True price=False title=True on
+                # this exact card every scheduled run since 2026-10-09 (see
+                # OPERATIONS.md §8z-§8af), and the 800-char head only reaches
+                # as far as the `<img>` tag inside the card's media wrapper
+                # — it cuts off before the price markup the merchant's
+                # custom "nb-product-card" theme actually uses, which is
+                # the one thing every one of those passes needed to pick a
+                # new selector instead of re-confirming the same gap a 10th
+                # time. Widened to 4000 chars to clear a single product
+                # card's full markup.
                 first_card = cards[0]
                 has_anchor = bool(first_card.css_first("a[href]"))
                 has_price = bool(
@@ -296,8 +308,9 @@ async def fetch_woocommerce_category(
                 # 800 chars wasn't enough either — nextbuy-ke's 2026-11-04 log
                 # cut off mid-<img src> URL, before the price markup the
                 # anchor/price/title flags above are trying to explain. Widened
-                # for the same reason as the body_head snippet above.
-                first_card_head = (first_card.html or "")[:3000]
+                # for the same reason as the body_head snippet above, and then
+                # again to 4000 to clear a single product card's full markup.
+                first_card_head = (first_card.html or "")[:4000]
                 # When none of the known .price selectors match, the price
                 # markup may simply live past the start of a card built on a
                 # bespoke BEM-style theme (nextbuy-ke's "nb-product-card__*"
