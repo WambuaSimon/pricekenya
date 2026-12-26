@@ -80,13 +80,18 @@ WC_MERCHANTS: dict[str, dict] = {
     # / Dixons / Ramtons.
     "jojabo-ke": {
         "meta": {"slug": "jojabo-ke", "name": "Jojabo Technologies", "base_url": "https://jojabotechnologies.co.ke"},
-        # TLS-fingerprint block on GHA IPs since 2026-10-27: every leaf logs
-        # a bare `RetryError[HTTPStatusError]` on the default "polite"
-        # (plain httpx) client, with no "zero cards" or challenge-shell
-        # diagnostic — the GET itself is rejected before any HTML comes
-        # back. Chrome TLS impersonation is the established fix for this
-        # signature (tclke-ke, smartphoneskenya-ke, zuka-ke, §8h/§8i).
-        "client_type": "cffi",
+        # TLS-fingerprint block on GHA IPs since 2026-10-27 was fixed with
+        # `client_type: "cffi"` (#104). That stopped holding on 2026-11-01:
+        # every leaf now logs a bare `RetryError[HTTPError]` (curl_cffi's own
+        # exception for a real error status returned *despite* Chrome TLS
+        # impersonation — not httpx's `HTTPStatusError`, so cffi is still
+        # getting a response, and not a Timeout, so it's not a network-layer
+        # drop). Confirmed identical across 2026-11-01 through 2026-11-04
+        # (4/4 scheduled runs). This is the same escalation signature
+        # solarshop-ke/smartdevices-ke/eamobitech-ke/audiocom-ke each hit on
+        # cffi before needing `playwright-stealth`, and in none of those
+        # cases did the signature resolve on its own.
+        "client_type": "playwright-stealth",
         "leaf_to_urls": {
             "audio": ["https://jojabotechnologies.co.ke/product-category/audio-mixer", "https://jojabotechnologies.co.ke/product-category/bass-speakers", "https://jojabotechnologies.co.ke/product-category/earbuds"],
             "cameras": ["https://jojabotechnologies.co.ke/product-category/camera", "https://jojabotechnologies.co.ke/product-category/cctv-cameras"],
@@ -180,15 +185,6 @@ WC_MERCHANTS: dict[str, dict] = {
             "phone-tablet-accessories": ["https://zurimall.co.ke/product-category/accessories", "https://zurimall.co.ke/product-category/accessories/networking-cables"],
             "phones": ["https://zurimall.co.ke/product-category/iphones", "https://zurimall.co.ke/product-category/phones", "https://zurimall.co.ke/product-category/phones/iphone"],
             "tvs": ["https://zurimall.co.ke/product-category/tvs-hometheaters", "https://zurimall.co.ke/product-category/tvs-hometheaters/hisense-tvs", "https://zurimall.co.ke/product-category/tvs-hometheaters/lg-tvs"],
-        },
-    },
-    "pixels-ke": {
-        "meta": {"slug": "pixels-ke", "name": "Pixels Electronics", "base_url": "https://pixelselectronics.co.ke"},
-        "leaf_to_urls": {
-            "cameras": ["https://pixelselectronics.co.ke/product-category/photo-video/cameras-drones"],
-            "laptops": ["https://pixelselectronics.co.ke/product-category/computer-office", "https://pixelselectronics.co.ke/product-category/laptops-tablets-pcs/laptops", "https://pixelselectronics.co.ke/product-category/laptops/apple-macbook", "https://pixelselectronics.co.ke/product-category/laptops-tablets-pcs/laptops/gaming-laptop"],
-            "phones": ["https://pixelselectronics.co.ke/product-category/cell-phones-accessories/cell-phones", "https://pixelselectronics.co.ke/product-category/smartphones", "https://pixelselectronics.co.ke/product-category/smartphones/mobile-phones"],
-            "tablets": ["https://pixelselectronics.co.ke/product-category/laptops-tablets-pcs", "https://pixelselectronics.co.ke/product-category/laptops-tablets-pcs/tablets", "https://pixelselectronics.co.ke/product-category/tablets/apple-ipad"],
         },
     },
     "quest-ke": {
@@ -475,6 +471,19 @@ WC_MERCHANTS: dict[str, dict] = {
     # Hotpoint, TCL Kenya, Ramtons, Dixons, Fivestar, Housewife's Paradise.
     # Not worth re-wiring if/when the site comes back — re-discover from
     # scratch then, since category URLs may well have changed too.
+    # pixels-ke deprecated 2026-11-17: hosting account suspended, not
+    # bot-blocked. Every leaf (cameras/laptops/phones/tablets) has returned
+    # a real HTTP 200 since the 2026-11-15 07:15 scheduled run (4/4
+    # consecutive runs through 2026-11-16 21:59) whose body is a host-level
+    # placeholder — <title>Website Suspended</title> — identical across all
+    # leaves and unchanged for 2+ days. Same "the catalog is genuinely gone"
+    # shape as hisense-kenya-ke's "under construction" page: a genuine 200
+    # with no challenge markup and no WooCommerce DOM, so no client_type
+    # escalation applies. 50 listings; phone/laptop/tablet/camera catalog is
+    # deeply covered elsewhere: Jumia, Kilimall, Phone Place, Avechi. Not
+    # worth re-wiring if/when the site comes back — re-discover from scratch
+    # then, since category URLs may well have changed too. See
+    # run 43965574920 and OPERATIONS.md (CONTEXT.md §8ak).
     # nairobitvshop-ke deprecated 2026-08-11 — compound failure:
     #   1. GHA IPs get ConnectTimeout at the network layer (same LiteSpeed-
     #      style packet drop as zuka-ke; residential-proxy-only fix).
