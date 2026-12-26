@@ -46,16 +46,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      # Fail with a sentence rather than a stack trace when the key is absent.
-      - name: Require ANTHROPIC_API_KEY
+      # Fail with a sentence rather than a stack trace when neither credential
+      # is configured.
+      - name: Require a Claude credential
         env:
           KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
-          if [ -z "${KEY:-}" ]; then
-            echo "::error::ANTHROPIC_API_KEY is not set. Add it with: gh secret set ANTHROPIC_API_KEY"
+          if [ -n "${OAUTH:-}" ]; then
+            echo "Using CLAUDE_CODE_OAUTH_TOKEN (runs on your Claude subscription)."
+          elif [ -n "${KEY:-}" ]; then
+            echo "Using ANTHROPIC_API_KEY (metered API billing)."
+          else
+            echo "::error::No Claude credential configured. Either:"
+            echo "::error::  subscription  — claude setup-token, then: gh secret set CLAUDE_CODE_OAUTH_TOKEN"
+            echo "::error::  metered API   — gh secret set ANTHROPIC_API_KEY"
             exit 1
           fi
-          echo "Key present."
 
       - uses: actions/checkout@v4
         with:
@@ -74,7 +81,12 @@ jobs:
       - name: Triage
         uses: anthropics/claude-code-action@v1
         with:
+          # Either credential works. CLAUDE_CODE_OAUTH_TOKEN runs this on an
+          # existing Claude Pro/Max subscription instead of metered API
+          # credits — generate it with `claude setup-token` locally. The API
+          # key is the alternative when there is no subscription to use.
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           additional_permissions: |
             actions: read
           claude_args: >-
