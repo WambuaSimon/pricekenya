@@ -196,9 +196,25 @@ async def fetch_woocommerce_category(
                 # shopify.py's page-1 diagnostic. Subsequent pages fail quiet
                 # (normal end-of-pagination indistinguishable from transient).
                 if page == 1:
+                    # Both PoliteClient and CffiPoliteClient wrap .get() in
+                    # @retry, so exc is almost always tenacity's RetryError —
+                    # and RetryError.__str__ only echoes the failed Future's
+                    # *class name* ("raised HTTPError"), not its message, so
+                    # the actual status code/body never reached this print
+                    # (jojabo-ke, OPERATIONS log: identical "RetryError:
+                    # RetryError[<Future ... raised HTTPError>]" on every
+                    # category even after the cffi fix landed, with no way to
+                    # tell a live 403 from something else). Unwrap to the
+                    # last attempt's real exception when tenacity gave us one.
+                    detail: BaseException = exc
+                    last_attempt = getattr(exc, "last_attempt", None)
+                    if last_attempt is not None:
+                        inner = last_attempt.exception()
+                        if inner is not None:
+                            detail = inner
                     print(
                         f"[wc] {merchant_slug}/{category_slug} page1 GET failed: "
-                        f"{type(exc).__name__}: {exc}"
+                        f"{type(detail).__name__}: {detail}"
                     )
                 return
             html = HTMLParser(resp.text)
@@ -209,8 +225,35 @@ async def fetch_woocommerce_category(
                 # something else. Prints the response head so we can tell
                 # 'empty catalog' from 'challenge page' from 'wrong URL'
                 # without hunting Render logs.
+                #
+                # 300 chars isn't enough to tell a bot-mitigation shell from
+                # a genuine non-WooCommerce rebuild apart — armco-ke has
+                # logged this exact signature every scheduled run since
+                # 2026-09-29 (20+ consecutive windows per OPERATIONS.md
+                # §8u-§8ae) and every pass stalls on the same wall: the
+                # 300-char head shows a real 200 response with WC-theme
+                # boilerplate stripped out, but cuts off before any
+                # `window.location.reload` / challenge marker OR any
+                # SPA-framework marker (`__NEXT_DATA__`, `id="root"`, a
+                # `<script type="module" src=...>` bundle tag) would appear,
+                # so neither "still-blockable with playwright-stealth" nor
+                # "genuinely migrated off WooCommerce" can be confirmed.
+                # Widened to 800 chars, matching the snippet size already
+                # used below for the "matched but zero extracted" canary
+                # (nextbuy-ke, §8z), so the next run's log can actually
+                # settle this instead of reproducing the same inconclusive
+                # 300-char snippet a 21st time.
                 if page == 1:
-                    body_head = (resp.text or "")[:300].replace("\n", " ")
+                    # 300 chars wasn't enough to reach past a long <head> (meta
+                    # tags, inline CSS) into any <script> a JS-refresh shell
+                    # puts in <body> — armco-ke's 2026-11-04 zero-cards log cut
+                    # off mid-<!-- comment --> in <head> with no way to tell
+                    # whether a reload script follows. Widened so the next
+                    # triage can actually match the playbook signature instead
+                    # of guessing from a truncated snippet. 2000 chars also
+                    # covers the armco-ke case described above (800 was the
+                    # originally-proposed width; the wider snippet subsumes it).
+                    body_head = (resp.text or "")[:2000].replace("\n", " ")
                     print(
                         f"[wc] {merchant_slug}/{category_slug} page1 zero cards "
                         f"(status {resp.status_code}, body head): {body_head!r}"
@@ -234,6 +277,18 @@ async def fetch_woocommerce_category(
                 # site that switched card markup shows up as a readable
                 # signature instead of a bare ScraperYieldTooLow with no clue
                 # why.
+                #
+                # 800 chars (the first widening, §8z) still wasn't enough:
+                # nextbuy-ke has logged anchor=True price=False title=True on
+                # this exact card every scheduled run since 2026-10-09 (see
+                # OPERATIONS.md §8z-§8af), and the 800-char head only reaches
+                # as far as the `<img>` tag inside the card's media wrapper
+                # — it cuts off before the price markup the merchant's
+                # custom "nb-product-card" theme actually uses, which is
+                # the one thing every one of those passes needed to pick a
+                # new selector instead of re-confirming the same gap a 10th
+                # time. Widened to 4000 chars to clear a single product
+                # card's full markup.
                 first_card = cards[0]
                 has_anchor = bool(first_card.css_first("a[href]"))
                 has_price = bool(
@@ -250,11 +305,30 @@ async def fetch_woocommerce_category(
                     or first_card.css_first("h2")
                     or first_card.css_first("h3")
                 )
-                first_card_head = (first_card.html or "")[:800]
+                # 800 chars wasn't enough either — nextbuy-ke's 2026-11-04 log
+                # cut off mid-<img src> URL, before the price markup the
+                # anchor/price/title flags above are trying to explain. Widened
+                # for the same reason as the body_head snippet above, and then
+                # again to 4000 to clear a single product card's full markup.
+                first_card_head = (first_card.html or "")[:4000]
+                # When none of the known .price selectors match, the price
+                # markup may simply live past the start of a card built on a
+                # bespoke BEM-style theme (nextbuy-ke's "nb-product-card__*"
+                # classes, for one) rather than being absent. Probe for ANY
+                # element whose class attribute contains "price" and print its
+                # own snippet separately, so the next pass can see the real
+                # markup instead of just confirming (again) that the known
+                # selectors don't match.
+                price_like_snippet = None
+                if not has_price:
+                    price_like_node = first_card.css_first('[class*="price"]')
+                    if price_like_node is not None:
+                        price_like_snippet = (price_like_node.html or "")[:300]
                 print(
                     f"[wc] {merchant_slug}/{category_slug} page1 {len(cards)} card(s) "
                     f"matched but zero extracted (selector drift?) "
-                    f"anchor={has_anchor} price={has_price} title={has_title}: "
+                    f"anchor={has_anchor} price={has_price} title={has_title} "
+                    f"price_like_element={price_like_snippet!r}: "
                     f"{first_card_head!r}"
                 )
     finally:
