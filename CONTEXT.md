@@ -1276,6 +1276,91 @@ passed the other 3 — a blip, not acted on, per the megatech-ke lesson
 -m ruff check scrapers/ tests/` (clean), both run after the pixels-ke
 removal in this same change.
 
+## 8ay. Backlog landed, and three of the eight stale legs diagnosed from a networked host (2026-12-26)
+
+Two things made this pass different from §8ah-§8ax. First, the 31-PR
+backlog those sections kept reporting was merged. Second, this one ran
+somewhere with ordinary internet access, so the merchant sites could be
+fetched directly instead of inferred from matrix colour — which is what
+finally settled armco-ke, open since §8u.
+
+**The backlog is gone.** 30 of the 31 open PRs (#107-#141) merged. The
+one held back was #118 (techstore-ke to playwright-stealth): the 403 it
+targets has not recurred, techstore has been green 6/6 recent runs, and
+its Store API answers with 517 products on the current cffi client, so
+the escalation was closed as stale rather than landed. Four conflicts
+needed a judgement call, all of them two PRs setting the same constant:
+the widest value won (`body_head` 2000, `first_card_head` 4000) since
+every one of those PRs was arguing for "wider than before". Landing 18
+triage sections that all insert at the same anchor also interleaved
+them; they were reordered to §8ah-§8ax in a follow-up commit.
+
+**armco-ke: fixed, and it was never a bot block.** The storefront was
+rebuilt on a Svelte frontend, so there is no WooCommerce DOM left for
+the HTML scraper to find — that is the `theme-christmas` shell §8u-§8ax
+kept capturing and could not classify. WordPress and WooCommerce are
+still the backend: `/wp-json/wc/store/v1/products` returns the whole
+catalog (`X-WP-Total: 479`). Moved to `scrapers/merchants/armco.py` on
+the shared WC Store API path. Dry run yields **396 listings against 29
+on record**, across 11 leaves. The 83 products that route nowhere are
+clusters this taxonomy has no leaf for (space heaters, fans and air
+conditioning, vacuum cleaners, DVD players, TV wall brackets, assorted
+small cooking appliances); they drop, per the helper's normal behaviour,
+and that was a deliberate call rather than an oversight.
+
+**fivestar-ke: deprecated.** Every path on fivestar.co.ke 302s to
+`/cgi-sys/suspendedpage.cgi`, a real 200 whose body is cPanel's
+"Account Suspended" placeholder — the same shape as pixels-ke (§8ak).
+Confirmed 6/6 consecutive runs and confirmed directly off a residential
+IP, so it is not IP reputation and no `client_type` applies. 252
+listings; catalog covered by Jumia, Kilimall, Phone Place, Avechi,
+Hotpoint and Dixons.
+
+**solarshop-ke: moved to the Store API, pending confirmation.** Every
+leaf had been returning Cloudflare's `522: Connection timed out` on
+every run, while the same pages serve fine from a residential IP. A 522
+is Cloudflare failing to reach the origin, not a client block, and the
+category pages are ~1MB of HTML each — the working theory is that the
+origin times out building them cold while the edge serves everyone else
+a warm copy. The Store API returns the same catalog as compact JSON and
+yields **808 listings against 41 on record**. This is the one change
+this pass that a scheduled run still has to confirm: it cannot be tested
+from a GHA IP here. If 522s persist, the next step is the origin, not
+another `client_type` — solarshop was already on `playwright-stealth`,
+the strongest client available, and it did not help.
+
+**xiaomi-ke: the obvious escalation is ruled out, so it was not made.**
+Every path including the homepage returns Cloudflare's `Attention
+Required!` block, and it is not GHA-specific — a residential IP gets the
+same 403. Driving it with real headless Chromium and a Chrome UA also
+returns 403, so this is a hard WAF deny rather than a TLS fingerprint or
+a JS challenge, and `playwright-stealth` would not clear it. Deliberately
+shipped no `client_type` change: that escalation is the one every
+previous pass would have reached for, and it is now known not to work.
+#129's diagnostics merged this pass, so the next scheduled run will print
+the real status instead of failing silently; deprecation is the likely
+call but the 110 listings deserve that confirmation first.
+
+**jojabo-ke: §8ax's open question is answered.** That section could not
+run the mandated `dig` check and left deprecation hanging on it.
+`jojabotechnologies.co.ke` resolves fine at 8.8.8.8 (Cloudflare IPs), and
+the current runs are back to `HTTPError`, not the `DNSError` §8ax saw —
+so the DNS episode was transient and #108's escalation applies as
+written. Not a dead domain; no deprecation.
+
+**One shared fix.** The WC Store API helper never unescaped HTML
+entities in product names, so titles reached the matcher as literal
+`4.5&#8243;` / `&#038;` text and poisoned the canonical key. armco-ke
+is 417/479 titles affected, which is why it surfaced now; merchants
+already on this path are barely touched (techstore 0/100, patabay
+3/100), so correcting it does not churn existing product matches.
+
+**Verification.** `ruff check .` clean and `pytest -q` at 650 passed
+(two new coverage regression tests), with one pre-existing local-only
+failure in `test_sitemap_cache.py` that needs CI's seeded DB. Both new
+scrapers were dry-run end-to-end against the live sites: unique URLs,
+no implausible prices, no missing titles or images.
+
 ## 9. Roadmap
 
 ### v0.5 — make it production-credible

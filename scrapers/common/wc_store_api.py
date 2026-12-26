@@ -24,6 +24,7 @@ Category routing:
 
 from __future__ import annotations
 
+import html
 import json
 from collections.abc import AsyncIterator
 from decimal import Decimal
@@ -109,6 +110,7 @@ UNIVERSAL_CATEGORY_MAP: dict[str, str] = {
     "theater": "audio",
     "shop-by-brand-theater": "audio",
     "lg-shop-by-brand-theater": "audio",
+    "home-theaters": "audio",
     "earbuds": "audio",
     "headphones": "audio",
     "jbl-headphones": "audio",
@@ -147,13 +149,22 @@ UNIVERSAL_CATEGORY_MAP: dict[str, str] = {
     "ovens-collection": "cooking",
     "ovens": "cooking",
     "microwaves": "cooking",
+    "free-standing-cookers": "cooking",
+    "built-in-cookers": "cooking",
     "gas-cooker": "cooking",
     "gas-cookers": "cooking",
     "gaselectric": "cooking",
     # ---- Small kitchen appliances ----
     "kettles": "kettles",
     "toasters": "toasters",
+    "toaster": "toasters",
+    "popup-toasters": "toasters",
+    "juicer-and-blenders": "blenders",
     "blenders": "blenders",
+    # ---- Water dispensers / coolers ----
+    "water-dispensers": "water-dispensers-coolers",
+    "water-dispenser": "water-dispensers-coolers",
+    "water-coolers": "water-dispensers-coolers",
     # ---- Coffee machines (own leaf as of 2026-07-17) ----
     "coffee-machines": "coffee-machines",
     "coffee-machine": "coffee-machines",
@@ -364,7 +375,14 @@ async def fetch_wc_store_catalog(
                 if price <= 0:
                     continue
 
-                title = (p.get("name") or "").strip()
+                # WC serves product names HTML-escaped ("4.5&#8243; Sub
+                # Woofer", "Inverter &#038; WiFi Dongle"). Left raw they
+                # reach the matcher as literal entity text and poison the
+                # canonical key. armco-ke is 417/479 titles affected;
+                # merchants already on this path are barely touched
+                # (techstore 0/100, patabay 3/100), so this corrects
+                # titles without churning existing product matches.
+                title = html.unescape(p.get("name") or "").strip()
                 if not title:
                     continue
                 url = (p.get("permalink") or "").strip()

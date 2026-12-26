@@ -1015,6 +1015,16 @@ def run_techstore() -> None:
     asyncio.run(_consume(fetch_all(), MERCHANT_META, check_yield=True))
 
 
+def run_armco() -> None:
+    from scrapers.merchants.armco import MERCHANT_META, fetch_all
+    asyncio.run(_consume(fetch_all(), MERCHANT_META, check_yield=True))
+
+
+def run_solarshop() -> None:
+    from scrapers.merchants.solarshop import MERCHANT_META, fetch_all
+    asyncio.run(_consume(fetch_all(), MERCHANT_META, check_yield=True))
+
+
 def run_newmatic() -> None:
     from scrapers.merchants.newmatic import MERCHANT_META, fetch_all
     asyncio.run(_consume(fetch_all(), MERCHANT_META, check_yield=True))
@@ -1251,6 +1261,8 @@ TARGETS = {
     "all-mybigorder": _run_mybigorder_all,
     # WC Store API merchants (see run_techstore etc. above)
     "techstore-ke": run_techstore,
+    "armco-ke": run_armco,
+    "solarshop-ke": run_solarshop,
     "newmatic-ke": run_newmatic,
     "patabay-ke": run_patabay,
     "pricepoint-ke": run_pricepoint,

@@ -144,7 +144,10 @@ jobs:
           - wc-dixons-ke
           # finetech-ke deprecated 2026-08-21: finetech.co.ke is NXDOMAIN
           # (domain lapsed, not a bot block). See wc_merchants.py.
-          - wc-fivestar-ke
+          # wc-fivestar-ke deprecated 2026-12-26: hosting account suspended
+          # (every path 302s to /cgi-sys/suspendedpage.cgi, a real 200 with
+          # cPanel's "Account Suspended" body), not bot-blocked. 6/6 runs.
+          # See wc_merchants.py and CONTEXT.md §8ay.
           - wc-jojabo-ke         # playwright-stealth (was cffi; cffi got HTTPError on every attempt 2026-11-01)
           - wc-le-ke
           - wc-megatech-ke        # playwright-stealth (was cffi; JS-refresh challenge escalated 2026-08-11)
@@ -171,7 +174,7 @@ jobs:
           - techstore-ke        # WC Store API scraper (was wc-*)
           - wc-devicestech-ke
           - wc-nairobilaptops-ke
-          - wc-solarshop-ke     # solar specialist: inverters + batteries — playwright-stealth (was cffi; cffi got HTTPError on every attempt 2026-10-22)
+          - solarshop-ke        # WC Store API scraper (was wc-*) — solar specialist: inverters + batteries (category HTML started returning Cloudflare 522 on 2026-12-23)
           - solarstore-ke       # WC Store API scraper — playwright-stealth (was cffi; cffi got HTTPError on every attempt 2026-09-09/10) — solar specialist: hybrid inverters + batteries
           # sollatek moved to shopify_merchants (shop.sollatek.com) — picked
           # up automatically by the all-shopify matrix leg below.
@@ -189,7 +192,7 @@ jobs:
           # zero recovery since the escalation landed 2026-09-07. See
           # wc_merchants.py and OPERATIONS.md §8p.
           - wc-housewife-ke     # kitchen appliances — Playwright-stealth (JS-refresh challenge got past cffi 2026-08-21)
-          - wc-armco-ke         # Kenyan brand appliances
+          - armco-ke            # WC Store API scraper (was wc-*) — Kenyan brand appliances (storefront rebuilt on Svelte 2026-09-29)
           - newmatic-ke         # WC Store API scraper (was wc-*) — built-in kitchen appliances
           - patabay-ke          # WC Store API scraper — Playwright-stealth (Cloudflare blocks GHA IPs on cffi)
           - wc-nextbuy-ke       # refurbished phones
@@ -222,7 +225,7 @@ jobs:
       # Chromium only downloads once per runner then caches; the ~200MB is
       # only paid for merchants that actually use client_type: "playwright".
       - name: Install chromium (Playwright merchants only)
-        if: matrix.target == 'patabay-ke' || matrix.target == 'wc-megatech-ke' || matrix.target == 'wc-housewife-ke' || matrix.target == 'solarstore-ke' || matrix.target == 'wc-solarshop-ke' || matrix.target == 'wc-jojabo-ke' || matrix.target == 'all-quickmart' || matrix.target == 'wc-smartphoneskenya-ke'
+        if: matrix.target == 'patabay-ke' || matrix.target == 'wc-megatech-ke' || matrix.target == 'wc-housewife-ke' || matrix.target == 'solarstore-ke' || matrix.target == 'wc-jojabo-ke' || matrix.target == 'all-quickmart' || matrix.target == 'wc-smartphoneskenya-ke'
         run: playwright install chromium --with-deps
       - name: Scrape ${{ matrix.target }}
         run: python -m scrapers.ingest ${{ matrix.target }}
