@@ -230,8 +230,17 @@ WC_MERCHANTS: dict[str, dict] = {
         # IPs on plain httpx, but every cron since 2026-08-03 yielded ZERO
         # from GitHub Actions IPs — identical failure mode to megatech-ke
         # on 2026-07-19 (see the "megatech-ke: switch to cffi client" fix).
-        # Chrome TLS impersonation via curl_cffi unblocks the CI runner IPs.
-        "client_type": "cffi",
+        # Chrome TLS impersonation via curl_cffi unblocked the CI runner IPs
+        # from 2026-08-04.
+        #
+        # 2026-12-23: escalated past cffi. Every leaf's page 1 now logs the
+        # JS-refresh bot-mitigation stub (`setTimeout(function(){window.
+        # location.reload();}, 5000)` in a <20KB document) in the two most
+        # recent scheduled runs — the same signature housewife-ke and
+        # megatech-ke hit before they needed playwright-stealth. cffi's
+        # Chrome TLS impersonation no longer clears it; a real headless
+        # browser is needed to let the challenge resolve.
+        "client_type": "playwright-stealth",
         "leaf_to_urls": {
             "audio": ["https://smartphoneskenya.co.ke/product-category/soundbar"],
             "laptops": ["https://smartphoneskenya.co.ke/product-category/computers", "https://smartphoneskenya.co.ke/product-category/computers/laptops"],
