@@ -1361,6 +1361,128 @@ failure in `test_sitemap_cache.py` that needs CI's seeded DB. Both new
 scrapers were dry-run end-to-end against the live sites: unique URLs,
 no implausible prices, no missing titles or images.
 
+## 8az. Scheduled triage — the §8ay escalations' first live run, and it didn't hold (2026-12-27)
+
+No `DATABASE_URL`, no general web egress this pass (confirmed directly: a
+`curl` to `www.quickmart.co.ke` and `jojabotechnologies.co.ke` both came
+back `connect_rejected` from the agent proxy) — the normal constraints,
+not §8ay's networked exception. Signal is `gh run list --workflow=scrape.yml`
+plus `gh api .../actions/jobs/<id>/logs`, covering the four scheduled runs
+`51735647007` → `51983934592` (2026-12-25 06:57 → 2026-12-26 17:39 UTC),
+the first of which predates §8ay's backlog merge and the last of which is
+the first *scheduled* run after it.
+
+**The backlog landing held, confirmed live rather than just merged.**
+`armco-ke` and `solarshop-ke`'s new Store API legs are green in
+`51983934592` (not merely `mergeable: true` — actually run and passed), and
+`wc-fivestar-ke` / `wc-pixels-ke` dropped out of the matrix cleanly with no
+orphaned job. Zero open PRs (`gh api repos/WambuaSimon/pricekenya/pulls`
+returns an empty list) — the first time in this triage's history that
+there has been no backlog to report.
+
+**`all-quickmart` and `wc-jojabo-ke`: the escalation §8ay shipped failed on
+its first live attempt.** Both were already carrying a `playwright-stealth`
+`client_type` going into this pass (quickmart's 2026-11-06 comment in
+`scrapers/merchants/quickmart.py`; jojabo's in
+`scrapers/config/wc_merchants.py:78`, attributed to "#108's escalation").
+Run `51983934592`, the first scheduled run to actually exercise that code:
+
+```
+RuntimeError: Cloudflare challenge unresolved on https://www.quickmart.co.ke/4301 (status=403, title='Just a moment...')
+  at scrapers/common/base.py:166, tenacity.RetryError wrapping it (job 160726903519)
+
+[wc] jojabo-ke/audio page1 GET failed: RuntimeError: Cloudflare challenge unresolved on https://jojabotechnologies.co.ke/product-category/audio-mixer/ (status=403, title='Just a moment...')
+  (job 160726905146, same signature on every leaf)
+```
+
+This is a different failure than the three older runs in this window show
+for the same two legs — `curl_cffi.requests.exceptions.HTTPError: HTTP Error
+403` for quickmart, bare `RetryError[HTTPError]` for jojabo — because those
+three runs predate the merge and were still exercising the old `cffi`
+client. The new signature is the stealth *browser* reporting, explicitly,
+that it saw the `Just a moment...` interactive challenge and could not clear
+it. Per `.claude/skills/scraper-triage/references/signatures.md`'s escalation
+ladder, "nothing above `playwright-stealth`... a merchant still blocked on
+`playwright-stealth` is a deprecation conversation, not an escalation one."
+
+**Not acted on.** That reads like the opening of a deprecation case for
+both, but it is exactly one data point for a signature that did not exist
+in this window until the merge that introduced it, and this pass has no way
+to reach either site directly to rule out a one-off Playwright timeout
+(same no-egress constraint as every pass except §8ay's). Treating one
+unverified run as proof is the §8j/megatech-ke mistake restated. Flagging
+for re-confirmation over the next 1-2 scheduled passes — two or more
+consecutive runs showing the identical `Just a moment...`-unresolved
+signature would clear the bar this skill sets for a deprecation proposal;
+one does not.
+
+**`all-mybigorder` and `wc-nextbuy-ke`: already on `cffi`, now failing one
+rung up from where they were.** Both merchants' established fix for their
+original TLS-fingerprint block was Chrome TLS impersonation
+(`CffiPoliteClient` in `scrapers/merchants/mybigorder.py`; `client_type:
+"cffi"` in `wc_merchants.py:371` for nextbuy-ke) — and both are still
+configured that way. But the signature in run `51983934592` has moved from
+httpx's `RetryError[HTTPStatusError]` (what both merchants showed when
+§8aw last looked) to a bare `HTTPError` — `RetryError[<Future ...
+raised HTTPError>]` for mybigorder, three repeated `HTTPError: HTTP Error
+403:` prints for nextbuy. That is the same "`cffi` rejected → maybe
+`playwright-stealth` (test first)" row that quickmart and jojabo just
+climbed — and just failed on, live, in this same run. No escalation PR
+opened for either: shipping the identical untested escalation right after
+watching it fail for two sibling merchants isn't a good use of review time,
+and this session cannot run the skill's mandated Playwright test against
+either site to check first.
+
+**`all-xiaomi`: unchanged from §8ay, and the diagnostic gap §8ay implied
+would close did not.** §8ay said PR #129's widened diagnostic "will print
+the real status instead of failing silently" on the next run. It didn't —
+`51983934592`'s xiaomi-ke job still logs only `[xiaomi-ke] page1 GET
+failed: RetryError: RetryError[<Future ... raised HTTPError>]`, no status
+code, no body head. Reading `scrapers/merchants/xiaomi.py:152-163`, the
+widened `body_head` print only fires when `client.get()` *returns* a
+response with `status_code >= 400`; when the client raises instead of
+returning (which is what a `curl_cffi` `HTTPError` does), the `except`
+branch only prints `type(exc).__name__: {exc}`, never the exception's own
+`.response`. That's a real gap, but not a new question: §8ay already
+confirmed, from a residential IP and from real headless Chromium with a
+Chrome UA, that xiaomi returns `Attention Required! | Cloudflare` — the
+hard-WAF-deny signature, not the clearable `Just a moment...` one — so the
+missing in-CI confirmation doesn't change the conclusion. Not fixed this
+pass: it's an observability nice-to-have for a merchant §8ay already
+closed the escalation question on, and this task's deprecation bar (dead
+domain or network-layer drop) is narrower than "confirmed hard WAF deny,"
+so xiaomi-ke is left exactly where §8ay left it rather than deprecated here.
+
+**Two new/renewed health-only signals, neither actionable yet.**
+`naivas-ke` stays in the state §8ar-§8aw already described — matrix leg
+green, only the DB-backed `health` table shows it stale (971.6h in this
+pass's run) — unchanged, not re-investigated. `devicestech-ke` is new to
+this log: 132.2h stale with only 3 listings on record (all 3 in stock),
+last successfully checked 2026-12-21 06:35 UTC and nothing since. 3 is
+below `MIN_PRIOR_LISTINGS_FOR_CHECK` (5), so the zero-yield guard can't
+fire even if every leaf now yields nothing, and `wc-devicestech-ke` has
+stayed green in all 4 runs this pass regardless. No error signature exists
+to diagnose because nothing is failing loudly — this is the floor's blind
+spot working as designed on a merchant small enough to hide in it. Worth a
+look once it crosses the floor or the stale hours climb enough to rule out
+a transient gap, but not yet actionable.
+
+**Noise, not pattern:** `phonesstore-ke` failed only in the oldest run
+checked (`51735647007`) and was green in the three after — one-run blip,
+per the skill's own "known-noisy legs" list. `wc-smartphoneskenya-ke`
+failed in the two oldest runs (`51735647007`, `51830957986`) and recovered
+in the two most recent — two consecutive is normally the bar for "pattern,"
+but it's green in both runs since, so this reads as resolved rather than
+ongoing.
+
+**No PR opened this pass — fix or deprecation.** Every persistently-broken
+leg either (a) just had its only remaining escalation fail live and needs
+re-confirmation, not a reaction, (b) would need the identical untested
+escalation that (a) just watched fail, or (c) is already fully diagnosed
+with no further client-side fix and doesn't meet this task's deprecation
+bar. No scraper code changed, so no pytest/ruff run was needed against
+`main`; nothing in this repo was touched beyond this section.
+
 ## 9. Roadmap
 
 ### v0.5 — make it production-credible
