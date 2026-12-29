@@ -1483,6 +1483,90 @@ with no further client-side fix and doesn't meet this task's deprecation
 bar. No scraper code changed, so no pytest/ruff run was needed against
 `main`; nothing in this repo was touched beyond this section.
 
+## 8ba. Scheduled triage — quickmart/jojabo clear the re-confirmation bar §8az set; deprecation call left for a human (2026-12-29)
+
+Same no-egress constraint as every pass except §8ay (confirmed directly: `curl`
+to all four sites below, through the agent proxy, came back `connect_rejected,
+HTTP 403` for the host). Signal is `gh run list --workflow=scrape.yml` plus
+`gh api .../actions/jobs/<id>/logs`, covering the four scheduled runs after
+§8az's window: `52064202731` → `52398713347` (2026-12-27 05:41 → 2026-12-28
+22:25 UTC).
+
+**Same five legs, every run, no new merchant.** `scrape (all-quickmart)`,
+`scrape (all-xiaomi)`, `scrape (all-mybigorder)`, `scrape (wc-jojabo-ke)`,
+`scrape (wc-nextbuy-ke)` failed in all four runs. `health` also failed in all
+four, but that is the job doing its job: it exits non-zero whenever
+`BROKEN: N active merchant(s) stale > 30h` is non-zero, and the seven names it
+lists in `52398713347` are the same seven §8az already carries —
+`nextbuy-ke` (2032.8h), `mybigorder-ke` (1360.6h), `quickmart-ke` (1274.8h),
+`naivas-ke` (1024.4h), `xiaomi-ke` (927.6h), `devicestech-ke` (185.0h, up from
+132.2h in §8az — still 3 listings, still below `MIN_PRIOR_LISTINGS_FOR_CHECK`
+(5), still no error signature to diagnose), `jojabo-ke` (136.7h). Nothing
+crossed a new threshold worth acting on.
+
+**Noise:** `scrape (wc-quest-ke)` was `cancelled` in the two oldest runs here
+and `success` in the two most recent, including `52398713347` — a blip, not a
+pattern, consistent with the skill's own noisy-leg list.
+
+**`quickmart-ke` and `wc-jojabo-ke`: §8az's "one data point" is now five.**
+§8az set the bar at "two or more consecutive runs showing the identical
+`Just a moment...`-unresolved signature" before treating the `playwright-stealth`
+failure as more than a one-off. All four runs checked this pass show the exact
+same signature, e.g. from job `162081786724` (run `52398713347`):
+
+```
+RuntimeError: Cloudflare challenge unresolved on https://www.quickmart.co.ke/4301 (status=403, title='Just a moment...')
+```
+
+and from job `162081789418` (same run), on every one of jojabo's ~20 leaf
+category pages:
+
+```
+[wc] jojabo-ke/audio page1 GET failed: RuntimeError: Cloudflare challenge unresolved on https://jojabotechnologies.co.ke/product-category/audio-mixer/ (status=403, title='Just a moment...')
+```
+
+That is five consecutive runs total (the one §8az analysed plus these four)
+on the strongest client this codebase has, all showing the interactive
+challenge standing unresolved. Per
+`.claude/skills/scraper-triage/references/signatures.md`'s escalation ladder,
+there is nothing above `playwright-stealth` to try — this is the deprecation
+conversation, not an escalation one. **Not acted on here.** Two things hold
+it back from a PR: first, CLAUDE.md is explicit that a merchant is never
+deprecated without asking, and no one is watching this scheduled run to ask.
+Second, this task's own deprecation bar is narrower than the skill's — "dead
+domain or network-layer block," and a `403` with a served challenge page is
+neither; it is an application-layer WAF/bot-mitigation deny, the same
+category §8ay left `xiaomi-ke` in deliberately. So this is flagged as a
+decision point for a person, not written up as a deprecation PR: quickmart-ke
+(553 listings on record) and jojabo-ke (82) have now exhausted every
+client-side option this repo has, the same place xiaomi-ke (110) has sat
+since §8ay.
+
+**`all-mybigorder` and `wc-nextbuy-ke`: unchanged from §8az.** Still the bare
+`HTTPError` signature on `cffi` (`RetryError[<Future ... raised HTTPError>]`
+for mybigorder; three repeated `HTTPError: HTTP Error 403:` prints for
+nextbuy, job `162081793698`), still one rung below where quickmart/jojabo just
+got stuck, still untested — this session has no way to dry-run
+`playwright-stealth` against either site before shipping it, and shipping the
+identical untested escalation that just failed live for two sibling merchants
+is still not a good use of review time. No change made.
+
+**`all-xiaomi`: unchanged from §8az.** `162081788826` prints the same bare
+`RetryError: RetryError[<Future ... raised HTTPError>]`, no status, no body
+head — the observability gap §8az found in `scrapers/merchants/xiaomi.py:152-163`
+(the widened `body_head` print only fires when `client.get()` returns a
+≥400 response rather than raising) is still there and still doesn't change
+the conclusion §8ay already reached from a residential IP and real headless
+Chromium: hard WAF deny, not a clearable challenge.
+
+**No PR opened, nothing deprecated.** Zero open PRs before and after this
+pass (`gh api repos/WambuaSimon/pricekenya/pulls` empty both times) — the
+backlog stayed cleared. The one actionable item this pass surfaces is a
+decision, not a diff: whether quickmart-ke and jojabo-ke now belong with
+xiaomi-ke as merchants fully blocked with no client-side fix available, which
+is a call for whoever reviews this log, not for an unattended run to make.
+No scraper code changed, so no pytest/ruff run was needed against `main`.
+
 ## 9. Roadmap
 
 ### v0.5 — make it production-credible
