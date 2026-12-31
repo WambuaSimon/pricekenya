@@ -1567,6 +1567,88 @@ xiaomi-ke as merchants fully blocked with no client-side fix available, which
 is a call for whoever reviews this log, not for an unattended run to make.
 No scraper code changed, so no pytest/ruff run was needed against `main`.
 
+## 8bb. Scheduled triage — same five legs for a third pass, no new ground to cover (2026-12-31)
+
+Same no-egress constraint as every pass except §8ay (confirmed directly: `curl`
+to `www.quickmart.co.ke` and `jojabotechnologies.co.ke`, through the agent
+proxy, came back `connect_rejected, HTTP 403` for the host). Signal is
+`gh run list --workflow=scrape.yml` plus `gh api .../actions/jobs/<id>/logs`,
+covering the four scheduled runs after §8ba's window: `52469332821` →
+`52823712628` (2026-12-29 07:02 → 2026-12-30 19:29 UTC).
+
+**Same five legs, every run, identical signatures to §8ba — re-confirmed,
+not re-filed.** `scrape (all-quickmart)`, `scrape (all-xiaomi)`,
+`scrape (all-mybigorder)`, `scrape (wc-jojabo-ke)`, `scrape (wc-nextbuy-ke)`
+failed in all four runs. Pulled the actual log line from the most recent
+(`52823712628`, 2026-12-30 19:29) rather than trusting matrix colour:
+
+| Leg | Signature (job ids in run `52823712628`) | Unchanged from |
+|---|---|---|
+| `all-quickmart` | `RuntimeError: Cloudflare challenge unresolved on https://www.quickmart.co.ke/4301 (status=403, title='Just a moment...')` (job `163516238522`) | §8ba |
+| `wc-jojabo-ke` | Same `Cloudflare challenge unresolved ... status=403, title='Just a moment...'` on every leaf (job `163516240735`) | §8ba |
+| `all-mybigorder` | `RetryError[<Future ... raised HTTPError>]` on every category (job `163516240503`) | §8ba |
+| `wc-nextbuy-ke` | `HTTPError: HTTP Error 403` + `ScraperYieldTooLow` on `phones` (job `163516245742`) | §8ba |
+| `all-xiaomi` | Bare `RetryError: RetryError[<Future ... raised HTTPError>]`, no status, no body head (job `163516240530`) | §8ba (same observability gap §8az found, still unfixed, still not decision-relevant) |
+
+**`quickmart-ke` and `jojabo-ke`: the decision point §8ba flagged is now
+nine consecutive runs deep, still unaddressed.** §8az set the bar at two
+consecutive `playwright-stealth`-unresolved runs before treating it as more
+than a blip; §8ba confirmed five; this pass's four runs make nine straight,
+all identical. There is nothing above `playwright-stealth` in this repo's
+escalation ladder. Not opening a PR — there is no further client-side change
+to propose, and CLAUDE.md is explicit that a merchant is never deprecated
+without asking a human, which an unattended scheduled run cannot do. This is
+the same call §8ba already surfaced; repeating the PR-less flag a third time
+without a response is itself a signal, noted in this pass's report.
+
+**`all-mybigorder` and `wc-nextbuy-ke`: still one rung below, still
+untested.** Unchanged from §8ba — both are on `cffi`, both show the
+`HTTPError` rung that preceded quickmart/jojabo's own climb to
+`playwright-stealth`, and shipping that identical untested escalation right
+after watching it fail live for two sibling merchants nine runs running is
+still not a good use of review time. This session has no way to dry-run
+Playwright against either site to check first.
+
+**`all-xiaomi`: unchanged from §8ay/§8az/§8ba.** Hard WAF deny
+(`Attention Required! | Cloudflare`, confirmed from a residential IP and
+real headless Chromium in §8ay) — already fully diagnosed, no client-side
+fix available, doesn't meet this task's deprecation bar (dead domain or
+network-layer block only). Left exactly where it was.
+
+**`naivas-ke`: unchanged.** Still DB-stale (1069.5h in this pass's
+`health` run) with a green matrix leg — the same gap §8ar-§8ba already
+described, not re-investigated.
+
+**`devicestech-ke`: resolved, not acted on.** §8az/§8ba flagged it
+climbing (132.2h → 185.0h) while below `MIN_PRIOR_LISTINGS_FOR_CHECK` (5).
+This pass's `health` output shows it at `0.3h` — it was successfully
+scraped again at 2026-12-30 20:24 UTC, confirming the earlier climb was a
+gap rather than a persistent break. No longer on the `BROKEN` list.
+
+**New, same blind spot: `camerastore-ke`.** First appearance in this log.
+`health` shows it `active`, 2 listings, `45.3h STALE`, matrix leg green in
+all four runs checked. 2 is below the zero-yield floor (5), so a silent
+zero-yield wouldn't trip the guard — the identical shape `devicestech-ke`
+just resolved from. No error signature exists to diagnose because nothing
+is failing loudly. Not actionable yet, per the same reasoning §8az applied
+to devicestech-ke: worth a look only once it crosses the floor or the stale
+hours climb enough to rule out a transient gap.
+
+**Noise, not pattern:** `wc-quest-ke`, `phonesstore-ke`,
+`wc-smartphoneskenya-ke` and `wc-nairobilaptops-ke` were green in all four
+runs checked this pass — no recurrence of the blips §8ba/§8az noted on any
+of them.
+
+**No PR opened, nothing deprecated.** Zero open PRs before and after this
+pass (`gh api repos/WambuaSimon/pricekenya/pulls` empty both times). Every
+persistently-broken leg is in the same state §8ba already described: two
+(quickmart-ke, jojabo-ke) have exhausted every client-side escalation and
+are waiting on a human deprecation call; two (mybigorder-ke, nextbuy-ke)
+would need that same exhausted escalation, untested, right after watching
+it fail for their siblings; one (xiaomi-ke) is a confirmed hard WAF deny
+already left where §8ay put it. No scraper or workflow code changed, so no
+pytest/ruff run was needed against `main`.
+
 ## 9. Roadmap
 
 ### v0.5 — make it production-credible
