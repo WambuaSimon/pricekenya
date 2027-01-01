@@ -1649,6 +1649,91 @@ it fail for their siblings; one (xiaomi-ke) is a confirmed hard WAF deny
 already left where §8ay put it. No scraper or workflow code changed, so no
 pytest/ruff run was needed against `main`.
 
+## 8bc. Scheduled triage — phonesstore-ke breaks its noisy pattern, the quickmart/jojabo decision point reaches a fourth pass unanswered (2027-01-01)
+
+No `DATABASE_URL`, no general web egress this pass (confirmed directly:
+`curl` to `phonesstorekenya.com` came back `connect_rejected, HTTP 403`
+from the agent proxy, the same as every pass except §8ay). Signal is
+`gh run list --workflow=scrape.yml` plus `gh api .../actions/jobs/<id>/logs`,
+covering the four scheduled runs after §8bb's window: `52693769540` →
+`53028112692` (2026-12-30 06:20 → 2026-12-31 19:48 UTC).
+
+**Same five legs, every run, identical signatures — re-confirmed, not
+re-filed.** `scrape (all-quickmart)`, `scrape (all-xiaomi)`,
+`scrape (all-mybigorder)`, `scrape (wc-jojabo-ke)`, `scrape (wc-nextbuy-ke)`
+failed in all four runs with the exact signatures §8ba/§8bb already logged
+(`Cloudflare challenge unresolved ... title='Just a moment...'` for
+quickmart/jojabo; bare `RetryError[<Future ... raised HTTPError>]` for
+mybigorder/xiaomi; `HTTPError: HTTP Error 403` + `ScraperYieldTooLow` for
+nextbuy). Not re-quoted in full here — see §8bb's table, still accurate
+line for line.
+
+**`quickmart-ke` / `wc-jojabo-ke`: the deprecation decision §8ba first
+flagged (2026-12-29) is now a fourth consecutive pass with no response.**
+§8az set the bar at two consecutive `playwright-stealth`-unresolved runs;
+that bar was cleared in §8ba. This pass's four runs make thirteen straight
+identical runs on the strongest client this repo has. Still not opening a
+PR — CLAUDE.md requires asking a human before deprecating a merchant, and
+no one has answered the flag §8ba/§8bb/this pass keep raising. Noting
+explicitly: a decision point re-surfaced unchanged for four scheduled
+passes running is itself worth a human's attention, separate from the
+underlying scraper question.
+
+**New: `phonesstore-ke` fails twice in a row, breaking the noisy pattern
+the skill documents for it.** `signatures.md` lists `phonesstore-ke` as
+"known-noisy" — roughly one run in six, recovers unaided, and "two
+consecutive is [a pattern]." It was green in all four runs §8bb checked
+(`52693769540` success, `52823712628` success) and then failed in both
+runs since (`52914586233`, job `163820140321`; `53028112692`, job
+`164197777326`), identical signature both times:
+
+```
+ScraperYieldTooLow: phonesstore-ke: yielded ZERO listings but had 962 on record.
+[wc-store] phonesstore-ke page1 GET failed: RetryError: RetryError[<Future ... state=finished raised HTTPError>]
+```
+
+That is the `RetryError[HTTPError]` under `cffi` row — "maybe
+`playwright-stealth`, test first." No status code or body head in either
+log (the same `client.get()`-raises-instead-of-returns observability gap
+§8az found in `xiaomi.py`, present here too since `phones_store.py` uses
+the same `fetch_wc_store_catalog` default `client_type="cffi"`). This
+session has no egress to `phonesstorekenya.com` to dry-run
+`playwright-stealth` first, and the skill is explicit the test isn't
+optional. Two consecutive runs clears this repo's usual pattern bar, but
+given `phonesstore-ke`'s documented noise rate, flagging for
+re-confirmation next pass rather than shipping an untested escalation off
+two data points — the same caution §8az applied to quickmart/jojabo
+before treating their first failure as real.
+
+**New, same blind spot, climbing further: `camerastore-ke`.** §8bb logged
+it at 45.3h stale, 2 listings, green matrix leg. This pass's `health`
+output (run `53028112692`) shows `69.6h STALE`, still 2 listings, still
+`active`, matrix leg still green in all four runs checked. Still below
+`MIN_PRIOR_LISTINGS_FOR_CHECK` (5), so the zero-yield guard still can't
+fire — unchanged reasoning from §8bb, not actionable yet.
+
+**`devicestech-ke`: stayed resolved.** §8bb reported it back to `0.3h`
+after §8az/§8ba's climb. This pass's `health` output no longer lists it at
+all among the 7 `BROKEN` merchants — confirmed still healthy, not
+re-investigated further.
+
+**`naivas-ke`: unchanged.** Still DB-stale (`health` shows it in the
+`BROKEN` list every run this pass) with a green matrix leg — the same gap
+§8ar onward already described.
+
+**Noise, not pattern:** no leg other than `phonesstore-ke` showed a new or
+renewed blip in the four runs checked. The `notify` job failed in the
+newest run (`53028112692`) with `curl: (35) Recv failure: Connection reset
+by peer` posting to the Telegram API — a transient runner-side network
+error unrelated to any merchant scraper, not investigated further; it is
+not a `scrape (*)` leg and outside this task's scope.
+
+**No PR opened, nothing deprecated.** Zero open PRs before and after this
+pass. Every persistently-broken leg is in the same state §8bb already
+described, plus phonesstore-ke now flagged for re-confirmation next pass.
+No scraper or workflow code changed, so no pytest/ruff run was needed
+against `main`.
+
 ## 9. Roadmap
 
 ### v0.5 — make it production-credible
